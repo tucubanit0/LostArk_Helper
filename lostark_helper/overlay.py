@@ -4,6 +4,8 @@
   (WindowTransparentForInput) y nunca roban el foco.
 - Lo propio de cada sistema lo pone la plataforma: en Linux, override-redirect
   sobre XWayland; en Windows, fuera de las capturas (el traductor no se lee a sí mismo).
+- Si las capturas sí ven las traducciones (Windows con «Mostrar traducciones en
+  capturas»), ninguna traducción se pone encima de otra zona que se esté leyendo.
 """
 
 from __future__ import annotations
@@ -12,7 +14,7 @@ import html
 
 import numpy as np
 from PySide6.QtCore import QPoint, QRect, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPen
+from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPen, QRegion
 from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
 from .platform import current as _platform
@@ -52,6 +54,7 @@ class Overlay(QWidget):
         lay.addWidget(self.label)
         self.user_hidden = False
         self._native_done = False
+        self.avoid: list = []      # zonas vigiladas que la traducción no debe tapar
 
     def showEvent(self, e):
         super().showEvent(e)
@@ -61,6 +64,12 @@ class Overlay(QWidget):
 
     def set_region(self, region):
         self.region = region
+        self._place()
+
+    def set_avoid(self, regions):
+        """Zonas que se leen con OCR y que esta ventana no debe tapar (solo hace falta
+        cuando las capturas ven nuestras ventanas: si no, se leería a sí misma)."""
+        self.avoid = [tuple(r) for r in regions or ()]
         self._place()
 
     def show_text(self, translation: str, speaker: str = "", original: str = "",
@@ -101,9 +110,24 @@ class Overlay(QWidget):
         height = self.label.heightForWidth(width) if self.label.hasHeightForWidth() else self.label.sizeHint().height()
         height = max(height, 40)
         gap = int(self.cfg["gap"])
-        top = y - height - gap if self.cfg["position"] == "above" else y + h + gap
+        above = self.cfg["position"] == "above"
+        top = y - height - gap if above else y + h + gap
         left = x + (w - width) // 2
+        # Si tapa otra zona vigilada (la traducción de la caja de diálogo llega a la
+        # franja de cinemática), se aparta al otro lado de esa zona.
+        others = [r for r in self.avoid if r != tuple(self.region)]
+        for _ in range(len(others)):
+            hit = next((r for r in others if _overlap((left, top, width, height), r)), None)
+            if hit is None:
+                break
+            top = hit[1] - height - gap if above else hit[1] + hit[3] + gap
         self.setGeometry(left, max(0, top), width, height)
+
+
+def _overlap(a, b) -> bool:
+    ax, ay, aw, ah = a
+    bx, by, bw, bh = b
+    return ax < bx + bw and bx < ax + aw and ay < by + bh and by < ay + ah
 
 
 class RegionSelector(QWidget):
@@ -201,12 +225,19 @@ class ScreenOverlay(QWidget):
         self.setAttribute(Qt.WA_TransparentForMouseEvents)
         self.blocks = []
         self._native_done = False
+        self.avoid: list = []      # zonas (coordenadas de pantalla) donde no se pinta
 
     def showEvent(self, e):
         super().showEvent(e)
         if not self._native_done:
             _prepare_native(self)
             self._native_done = True
+
+    def set_avoid(self, regions):
+        """No pintar sobre estas zonas (la caja de diálogo, que lee el modo diálogo)
+        cuando las capturas ven nuestras ventanas."""
+        self.avoid = [tuple(r) for r in regions or ()]
+        self.update()
 
     def show_blocks(self, geom: QRect, blocks):
         self.setGeometry(geom)
@@ -218,6 +249,11 @@ class ScreenOverlay(QWidget):
     def paintEvent(self, _):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
+        if self.avoid:
+            clip = QRegion(self.rect())
+            for x, y, w, h in self.avoid:
+                clip -= QRegion(int(x) - self.x(), int(y) - self.y(), int(w), int(h))
+            p.setClipRegion(clip)
         paint_blocks(p, self.blocks, self.width(), self.height())
 
 

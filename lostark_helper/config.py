@@ -54,12 +54,23 @@ DEFAULTS: dict = {
     "region": None,                          # [x, y, ancho, alto] fijo; None = automático según la ventana del juego
     "cinematic_band": True,
     "capture": {"backend": "auto"},          # Linux: auto | kwin | spectacle
-    "hotkeys": {                             # Windows (en Linux: atajos de KDE, ver README)
+    # Atajos de Windows (en Linux: atajos de KDE, ver README). Modificadores: ctrl,
+    # alt, shift, win; teclas: A–Z, 0–9, F1–F12 (p. ej. "ctrl+shift+f5", "f9").
+    # Ojo con AltGr: en teclados españoles equivale a Ctrl+Alt, así que un atajo
+    # ctrl+alt+TECLA también salta con AltGr+TECLA y deja de escribir lo que AltGr
+    # pone en esa tecla (2 = @, 3 = #, E = €, 1 = |, 4 = ~). Z, X y C no escriben
+    # nada con AltGr: por eso son los de por defecto.
+    "hotkeys": {
         "pantalla": "ctrl+alt+z",            # traducir todo lo visible (otra vez: ocultar)
         "zona": "ctrl+alt+x",                # arrastrar un rectángulo y traducir solo eso
         "toggle": "ctrl+alt+c",              # ocultar/mostrar la traducción de diálogos
     },
-    "ocr": {"engine": OCR_FAST, "screen_engine": OCR_SCREEN, "gpu": True},
+    "ocr": {
+        "engine": OCR_FAST,
+        "screen_engine": OCR_SCREEN,
+        "gpu": True,
+        "threads": 0,                        # núcleos para leer; 0 = automático (ver resolve_threads())
+    },
     "watch": {
         "poll_ms": 200,                      # cada cuánto se mira la caja de diálogo
         "stable_ms": 250,                    # cuánto debe estar quieta la imagen antes de leer
@@ -77,6 +88,7 @@ DEFAULTS: dict = {
         "claude_effort": "low",
         "local_model": "opus-mt-en-es",      # carpeta dentro de models/
         "context_lines": 3,                  # frases anteriores que se pasan al LLM como contexto
+        "threads": 0,                        # núcleos del traductor local; 0 = automático
     },
     "overlay": {
         "font_size": 22,
@@ -85,6 +97,9 @@ DEFAULTS: dict = {
         "gap": 8,                            # separación respecto a la caja de diálogo
         "position": "above",                 # above | below
         "opacity": 0.82,
+        # Windows: que las traducciones salgan en capturas, OBS o Discord (menú de la
+        # bandeja). Mientras está activa, el modo pantalla traduce una sola vez.
+        "visible_in_captures": False,
     },
     "log": {"max_mb": 5},                    # data/traductor.log: se rota al pasar de este tamaño
 }
@@ -157,6 +172,20 @@ def load_env() -> None:
             continue
         k, _, v = line.partition("=")
         os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+
+
+def resolve_threads(n=0) -> int:
+    """Hilos para el OCR o el traductor local. 0 (automático) = la mitad de los
+    núcleos lógicos, entre 2 y 6: el resto queda libre para el juego (onnxruntime
+    usa por defecto un hilo por núcleo físico y cada lectura puede dar tirones)."""
+    cores = os.cpu_count() or 4
+    try:
+        n = int(n or 0)
+    except (TypeError, ValueError):
+        n = 0
+    if n > 0:
+        return min(n, cores)
+    return max(2, min(6, cores // 2))
 
 
 def scaled(preset: list[int], game: tuple[int, int, int, int]) -> tuple[int, int, int, int]:
