@@ -1,11 +1,40 @@
+# Python 3.12 (64 bits) para Windows, para compilar con PyInstaller (build.sh o en Windows):
+#   python -m pip install -r requirements-windows.txt
+# Versiones fijadas: son las comprobadas en Wine y las que lista THIRD_PARTY.md.
+# Claude (anthropic) es opcional y no va en el zip: si se instala aquí, el .spec lo incluye.
+
+# Lo que usa el programa
 ctranslate2==4.9.4
 mss==10.2.0
 numpy==2.5.5
 onnxruntime-directml==1.24.4
 opencv-python-headless==5.1.0.95
 pillow==13.0.0
-pyinstaller==6.22.3
 PySide6_Essentials==6.12.1
 RapidFuzz==4.0.1
 rapidocr==3.10.1
 sentencepiece==0.2.3
+
+# Compilar
+pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.11
+
+# Dependencias de las anteriores (fijadas para que el zip sea reproducible)
+certifi==2026.11.20
+charset-normalizer==3.5.3
+colorama==0.4.6
+colorlog==6.12.0
+flatbuffers==26.12.11
+idna==3.22
+omegaconf==2.4.0
+packaging==26.4
+protobuf==7.37.1
+pyclipper==1.4.0
+PyYAML==6.0.5
+requests==2.34.2
+shapely==2.2.0
+shiboken6==6.12.1
+six==1.17.0
+sympy==1.14.0
+tqdm==4.70.2
+urllib3==2.8.1
