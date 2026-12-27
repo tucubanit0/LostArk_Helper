@@ -1,0 +1,13 @@
+Regulus's Light Currency Chest
+Epic
+Bound to Roster on Pickup
+Untradable
+A chest engraved with Regulus's light,
+containing 100,000 Silver.
+Total Amount Owned: 0
+Unsellable, Indestructible, Cannot be
+dismantled
+Obtain all of the following items.
+Silver
+x100,000
+Ctrl + : Open Item Menu

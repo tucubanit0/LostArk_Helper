@@ -1,0 +1,14 @@
+Quest accepted
+Holding the Stars
+Objective Roster Quest
+Find Krissa in the lab at Facility X-301
+Description
+Orne's chip must have worked. Krissa's condition has improved!
+Now that she is feeling better, she wants to talk about her past.
+If the NPC is missing or unavailable for conversation, proceed
+with the quest until they return.
+If the target NPC of the Rapport Quest is missing, please
+check the current progress of the quest.
+Rewards
+293 217 600
+Accept

@@ -1,0 +1,20 @@
+Order Astrogem: Stability
+Legendary
+Bound to Character
+Untradable
+Default Astrogem Information
+Astrogem Type: Order
+Astrogem Points: 14
+Astrogem Effect
+Required Willpower: 3 (Default value 8 -
+Willpower Efficiency 5)
+Order Points: 4
+[Brand Power] Lv. 3
+Brand Power +0.50%
+[Additional Damage] Lv. 2
+Additional Damage +0.16%
+Equip with the Ark Grid hotkey [ ].
+Ark Grid Preset
+1 2 3 4 5 6 7 8 9 10
+[Astrogem Processing] Ark Grid Astrogem
+[Astrogem Fusion] Processed Astrogem

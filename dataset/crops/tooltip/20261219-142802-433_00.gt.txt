@@ -1,0 +1,28 @@
+Clear: Belgardin, Arbiter of Death
+Ancient
+Item Tier 4
+Bound to Character upon acquisition
+Untradable
+A chest that contains a reward for
+defeating Belgardin, Arbiter of Death for
+the first time.
+Total Amount Owned: 0
+Unsellable, Cannot be dismantled
+Obtain all of the following items.
+Silver
+x1,000,000
+Spectral Shade
+x10
+Special Honing: Transferred
+Leapstone
+x20
+Core Essence
+x20
+Bracelet Bonus Rework Ticket
+x3
+Astrogem Processing Reset Ticket
+(Bound)
+x1
+Destiny Stone
+x10
+Ctrl + : Open Item Menu

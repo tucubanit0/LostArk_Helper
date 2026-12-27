@@ -1,0 +1,27 @@
+Bound Gold
+There are two types of Gold: regular and
+Bound.
+Bound Gold cannot be used to make certain
+purchases.
+If both regular Gold and Bound Gold can be
+used to purchase an item, gold is consumed
+in the following order:
+Character-bound Gold > Roster-bound
+Gold > Deposit Gold.
+To ensure a safe transaction,
+the use of Gold purchased from the
+currency exchange
+will be restricted for the first 3 days.
+Deposits are restricted based on date of
+purchase.
+The restriction status will update at 11:00
+AM every day.
+Gold Owned: 4,235/99,999,999,999
+Roster-bound Gold owned:
+0/99,999,999,999
+Character-bound Gold:
+52,400/99,999,999,999
+Deposit
+D+1: 0
+D+2: 0
+D+3: 0

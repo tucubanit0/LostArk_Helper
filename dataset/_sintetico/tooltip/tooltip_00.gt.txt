@@ -1,0 +1,4 @@
+Tier 3 Engraving Recipe
+Grudge +3
+Damage dealt to bosses +20%
+Damage received +20%

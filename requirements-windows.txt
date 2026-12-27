@@ -1,0 +1,11 @@
+ctranslate2==4.9.4
+mss==10.2.0
+numpy==2.5.5
+onnxruntime-directml==1.24.4
+opencv-python-headless==5.1.0.95
+pillow==13.0.0
+pyinstaller==6.22.3
+PySide6_Essentials==6.12.1
+RapidFuzz==4.0.1
+rapidocr==3.10.1
+sentencepiece==0.2.3

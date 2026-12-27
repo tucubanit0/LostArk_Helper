@@ -1,0 +1,35 @@
+Order Sun Core: Tempest Refrain
+Ancient
+Bard Exclusive
+Bound to Character upon acquisition
+Untradable
+Core Type
+Order - Sun
+Core Supply Willpower
+17 Points
+Core Option
+[10P] Tempest Damage +3.0%.
+[14P] On Destiny activation, gain the
+Destiny: Tempest Refrain effect for 60.0s.
+Destiny: Tempest Refrain: Serenade Meter
+gained from skill hits -35.0%, but 2 Bubble
+Tempest Damage +28.0%.
+[17P] Destiny: Tempest Refrain also
+increases non-Awakening Skill Damage by
+26.0%.
+[18P] Tempest Damage +0.24%.
+[19P] Tempest Damage +0.24%.
+[20P] Tempest Damage +0.24%.
+Core Option Activation Condition
+True Courage Exclusive
+Requires Ark Passive Tier 4 Stormfield
+activation
+On use, registers to the Ark Grid and can be
+equipped with the hotkey [ ].
+Total Amount Owned: 0
+Cannot be dismantled
+[Kazeros Raid] Act 4: Fortress of
+Destruction
+[Kazeros Raid] Denouement: Final Day
+[Shadow Raid] Witch of Agony, Serca
+There are more sources of acquisition.

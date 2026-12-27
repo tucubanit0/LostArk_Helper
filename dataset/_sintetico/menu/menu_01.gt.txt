@@ -1,0 +1,3 @@
+Accept Quest
+Decline
+Track on Map

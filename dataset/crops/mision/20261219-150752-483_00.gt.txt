@@ -1,0 +1,17 @@
+Feel the Fresh Magick!
+Objective
+Place your hands on the magick-infused leystone
+Description
+There is a rare Magick Crystal in Neilgarden Valley.
+The crystal is of high purity, and I was hoping you could gather it
+for me.
+The issue is that there are sentry constructs and sentry towers
+nearby.
+Someone put a leystone near Neilgarden Valley,
+so you should be able to use it!
+I made some improvements so that you could move more quickly,
+and I specially engraved magick so it would resonate with the
+crystal.
+If the tunnel magick is dispelled, you will experience some
+difficulties with the Constructs.
+If that should happen, place your hand on the magick-infused

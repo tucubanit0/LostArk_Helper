@@ -1,0 +1,65 @@
+LOST ARK HELPER - traductor en pantalla (versión de prueba 0.1.0)
+===================================================================
+
+Qué hace
+--------
+Lee el texto en inglés de Lost Ark de la pantalla y pone la traducción al español
+encima. Es gratis y funciona sin internet: traduce en tu PC.
+
+Es seguro con el anticheat: NO toca el juego, NO lee su memoria y NO pulsa teclas
+por ti. Solo mira la pantalla, igual que un programa de capturas.
+
+Requisitos
+----------
+- Windows 10 (versión 2004 o posterior) u 11, de 64 bits.
+- Lost Ark en modo "Ventana sin bordes" (Opciones > Pantalla). En pantalla completa
+  exclusiva no se puede leer la pantalla.
+- Unos 2 GB de espacio libre y 1 GB de memoria RAM.
+
+Cómo se usa
+-----------
+1. Descomprime el zip donde quieras (por ejemplo en el Escritorio).
+2. Abre la carpeta LostArkHelper y haz doble clic en LostArkHelper.exe.
+   - Si Windows avisa de "aplicación desconocida": "Más información" > "Ejecutar de todas formas".
+3. Abajo a la derecha, junto al reloj, aparece un icono dorado con "ES".
+4. Juega con normalidad:
+   - Los DIÁLOGOS de los NPC y los SUBTÍTULOS se traducen solos.
+   - Ctrl+Alt+Z  traduce TODO lo que se ve (misiones, menús, tooltips...).
+                 Si desplazas o cambias de pestaña, se actualiza solo. Otra vez Ctrl+Alt+Z: quitar.
+   - Ctrl+Alt+X  arrastra un rectángulo con el ratón sobre un texto y se traduce solo eso.
+                 Esc o clic derecho: cancelar.
+   - Ctrl+Alt+C  oculta o muestra la traducción de los diálogos.
+5. Para cerrarlo: clic derecho en el icono "ES" > Salir.
+
+La primera vez tarda unos segundos en arrancar (carga el traductor). Si tu zip no
+traía el traductor (versión "sin-modelo"), la primera vez se descarga solo: 470 MB,
+con barra de progreso. Si se corta, al volver a abrirlo continúa donde se quedó.
+
+Qué necesito que pruebes
+------------------------
+1. ¿Arranca? ¿Sale el icono "ES" y un aviso de "Lost Ark Helper en marcha"?
+2. Habla con varios NPC: ¿sale la traducción encima de la caja de diálogo? ¿Tarda mucho?
+3. Mira una cinemática: ¿se traducen los subtítulos?
+4. Abre el Diario de misiones o los Encargos de Una y pulsa Ctrl+Alt+Z:
+   - ¿Salen las traducciones encima de cada texto?
+   - Desplaza la descripción y cambia de misión: ¿se actualiza?
+5. Pasa el ratón por un objeto, pulsa Ctrl+Alt+X y arrastra sobre su tooltip.
+6. MUY IMPORTANTE: con las traducciones a la vista, ¿puedes hacer clic y moverte en el
+   juego con normalidad? (no deben "robar" clics ni el foco)
+7. ¿Notas que el juego vaya más lento (FPS) mientras está abierto?
+
+Si algo falla
+-------------
+Clic derecho en el icono "ES" > "Abrir carpeta del programa" y envía:
+  - data\traductor.log  (registro de lo que ha hecho)
+  - capturas de pantalla de lo que ves mal (tecla Impr Pant o Win+Shift+S)
+Di también qué estabas haciendo y la hora aproximada.
+
+Ajustes (opcional)
+------------------
+config.json (se crea al primer arranque) permite cambiar los atajos ("hotkeys"),
+el tamaño de letra, etc. Ábrelo con el Bloc de notas. Si lo rompes, bórralo y se
+vuelve a crear.
+
+glosario\glosario.csv tiene la terminología oficial de Lost Ark en español
+(Elenco, Oro vinculado, Encargos de Una...). Si ves un término mal traducido, dilo.
