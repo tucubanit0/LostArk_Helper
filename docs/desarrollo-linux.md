@@ -1,6 +1,12 @@
 # Traductor overlay para Lost Ark — versión Linux
 
-Para iniciarlo: cd ~/Vídeos/LostArk_Linux && uv run python -m traductor run
+> **Documento histórico** (fases 1–3, diciembre de 2026). Era el README de la primera
+> versión, solo para Linux, cuyo paquete se llamaba `traductor/`. Hoy el proyecto
+> unificado para Linux y Windows es `lostark_helper/` (`python -m lostark_helper …` en
+> vez de `python -m traductor …`) y algunas órdenes han cambiado, como `--replay` o
+> `region`. Instalación y uso actuales: [README](../README.md).
+
+Para iniciarlo (versión antigua): `uv run python -m traductor run`
 
 Programa externo que lee la pantalla con OCR, traduce con un glosario propio de
 Lost Ark y muestra el texto en una ventana transparente encima del juego. No
