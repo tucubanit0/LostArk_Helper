@@ -123,13 +123,15 @@ class ClaudeTranslator(Translator):
     """Claude vía el SDK oficial (opcional, de pago). Credenciales: ANTHROPIC_API_KEY.
 
     Para gastar poco: modelo Haiku por defecto, sin razonamiento, y en cada
-    petición solo los términos del glosario que aparecen en la frase."""
+    petición solo los términos del glosario que aparecen en el texto. En el modo
+    pantalla todos los bloques van en UNA petición (lista JSON de entrada y de
+    salida); si la respuesta no se entiende o no cuadra, se traducen uno a uno."""
 
     name = "claude"
 
-    def __init__(self, glossary: Glossary, target: str, model: str, effort: str):
+    def __init__(self, glossary: Glossary, target: str, model: str, effort: str, client=None):
         self.glossary, self.target, self.model, self.effort = glossary, target, model, effort
-        self._client = None
+        self._client = client      # se crea al primer uso (las pruebas inyectan uno falso)
 
     def available(self) -> bool:
         try:
@@ -150,27 +152,27 @@ class ClaudeTranslator(Translator):
             "- Keep numbers, item quantities and key names like [G] unchanged."
         )
 
-    def translate(self, text, context):
+    def _ask(self, content: str, max_tokens: int = 1000, timeout: float | None = None,
+             output_format: dict | None = None):
+        """Una petición a la API. Devuelve (texto de la respuesta, stop_reason)."""
         import anthropic
 
         if self._client is None:
             self._client = anthropic.Anthropic(timeout=20.0, max_retries=1)
-        parts = []
-        g = self.glossary.relevant(text).as_prompt()
-        if g:
-            parts.append(g)
-        if context:
-            parts.append("Previous lines (context only, do not translate):\n" + "\n".join(context))
-        parts.append(("Translate:\n" if parts else "") + text)
-        params = dict(model=self.model, max_tokens=1000, system=self._system(),
-                      output_config={"effort": self.effort},
-                      messages=[{"role": "user", "content": "\n\n".join(parts)}])
+        client = self._client
+        if timeout and hasattr(client, "with_options"):
+            client = client.with_options(timeout=timeout)
+        output_config = {"effort": self.effort}
+        if output_format:
+            output_config["format"] = output_format
+        params = dict(model=self.model, max_tokens=max_tokens, system=self._system(),
+                      output_config=output_config, messages=[{"role": "user", "content": content}])
         try:
             if "haiku" in self.model:
                 # Haiku: sin razonamiento (menos tokens de salida); no tiene respaldo en servidor.
-                resp = self._client.messages.create(thinking={"type": "disabled"}, **params)
+                resp = client.messages.create(thinking={"type": "disabled"}, **params)
             else:
-                resp = self._client.beta.messages.create(
+                resp = client.beta.messages.create(
                     betas=["server-side-fallback-2026-07-01"], fallbacks="default", **params)
         except anthropic.APIConnectionError as e:
             raise TranslateError(f"sin conexión: {e}") from e
@@ -178,10 +180,75 @@ class ClaudeTranslator(Translator):
             raise TranslateError(f"API {e.status_code}: {e.message}") from e
         if resp.stop_reason == "refusal":
             raise TranslateError("el modelo rechazó la petición")
-        out = "".join(b.text for b in resp.content if b.type == "text").strip()
+        return "".join(b.text for b in resp.content if b.type == "text").strip(), resp.stop_reason
+
+    def translate(self, text, context):
+        parts = []
+        g = self.glossary.relevant(text).as_prompt()
+        if g:
+            parts.append(g)
+        if context:
+            parts.append("Previous lines (context only, do not translate):\n" + "\n".join(context))
+        parts.append(("Translate:\n" if parts else "") + text)
+        out, _ = self._ask("\n\n".join(parts))
         if not out:
             raise TranslateError("respuesta vacía")
         return out
+
+    # Salida del lote: un objeto con la lista de traducciones (structured outputs).
+    _BATCH_FORMAT = {
+        "type": "json_schema",
+        "schema": {
+            "type": "object",
+            "properties": {"translations": {"type": "array", "items": {"type": "string"}}},
+            "required": ["translations"],
+            "additionalProperties": False,
+        },
+    }
+
+    def translate_many(self, texts):
+        """Todos los textos en una sola petición (modo pantalla: hasta ~60 bloques)."""
+        if len(texts) <= 1:
+            return [self.translate(t, []) for t in texts]
+        parts = []
+        g = self.glossary.relevant("\n".join(texts)).as_prompt()
+        if g:
+            parts.append(g)
+        parts.append(
+            f"Translate each of these {len(texts)} texts separately: they are independent labels, "
+            "titles and paragraphs from one game screen (menus, quest windows, tooltips). "
+            f'Reply with a JSON object {{"translations": [...]}} holding exactly {len(texts)} '
+            "strings, one per text and in the same order.\n\n"
+            + json.dumps(texts, ensure_ascii=False, indent=0))
+        # Salida esperada: ~1/3 de token por carácter de entrada; se deja el triple (y el JSON).
+        max_tokens = min(16000, 1024 + sum(len(t) for t in texts))
+        out, stop = self._ask("\n\n".join(parts), max_tokens=max_tokens,
+                              timeout=20.0 + 0.5 * len(texts), output_format=self._BATCH_FORMAT)
+        res = _parse_batch(out, len(texts)) if stop in ("end_turn", "stop_sequence", None) else None
+        if res is None:   # no se entiende, está cortada o no cuadra: uno a uno
+            print(f"Aviso: Claude no devolvió las {len(texts)} traducciones del lote "
+                  f"({stop}); se piden una a una")
+            return [self.translate(t, []) for t in texts]
+        # Alguna vacía: solo esa, aparte.
+        return [r if r else self.translate(t, []) for t, r in zip(texts, res)]
+
+
+def _parse_batch(out: str, n: int) -> list[str] | None:
+    """Lista de n traducciones a partir de la respuesta del lote, o None si no cuadra.
+    Admite {"translations": [...]} o una lista JSON, con o sin bloque ```json."""
+    s = re.sub(r"^```(?:json)?\s*|\s*```$", "", out.strip())
+    data = None
+    for cand in (s, s[s.find("{"):s.rfind("}") + 1], s[s.find("["):s.rfind("]") + 1]):
+        try:
+            data = json.loads(cand)
+            break
+        except ValueError:
+            continue
+    if isinstance(data, dict):
+        data = data.get("translations")
+    if not isinstance(data, list) or len(data) != n or not all(isinstance(x, str) for x in data):
+        return None
+    return [x.strip() for x in data]
 
 
 class LocalTranslator(Translator):
@@ -327,16 +394,19 @@ class TranslatorChain:
                 return t.translate(text, context), t.name
             except Exception as e:  # noqa: BLE001 - cualquier fallo -> siguiente motor
                 self.last_errors[t.name] = str(e)
-        raise TranslateError("ningún traductor respondió: " +
-                             "; ".join(f"{k}: {v}" for k, v in self.last_errors.items()) or "sin traductores")
-
+        detail = "; ".join(f"{k}: {v}" for k, v in self.last_errors.items())
+        raise TranslateError(f"ningún traductor respondió: {detail}" if detail else "no hay ningún traductor disponible")
 
     def translate_many(self, texts: list[str]) -> list[tuple[str, str]]:
         """Lote para el modo pantalla: el primer motor que responda al lote entero;
         si todos fallan en lote, frase a frase por la cadena normal."""
+        self.last_errors = {}
         for t in self.translators:
             try:
-                return [(x, t.name) for x in t.translate_many(texts)]
+                res = t.translate_many(texts)
+                if len(res) != len(texts):
+                    raise TranslateError(f"{len(res)} traducciones para {len(texts)} textos")
+                return [(x, t.name) for x in res]
             except Exception as e:  # noqa: BLE001
                 self.last_errors[t.name] = str(e)
         out = []
@@ -353,7 +423,7 @@ def build_chain(cfg: dict, glossary: Glossary) -> TranslatorChain:
     makers = {
         "deepl": lambda: DeepLTranslator(tc["source"], tc["target"], glossary),
         "claude": lambda: ClaudeTranslator(glossary, tc["target"], tc["claude_model"], tc["claude_effort"]),
-        "local": lambda: GlossaryWrapper(LocalTranslator(tc["local_model"]), glossary),
+        "local": lambda: GlossaryWrapper(LocalTranslator(tc["local_model"], threads=tc.get("threads") or 4), glossary),
         "google": lambda: GlossaryWrapper(GoogleTranslator(tc["source"], tc["target"]), glossary),
     }
     return TranslatorChain([makers[n]() for n in tc["order"] if n in makers])

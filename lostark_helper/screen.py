@@ -22,7 +22,7 @@ def log(msg: str):
     print(time.strftime("%H:%M:%S"), msg, flush=True)
 
 
-@dataclass
+@dataclass(eq=False)        # identidad de objeto: los bloques van en sets (ocultos, ya vistos)
 class Block:
     x: float
     y: float
@@ -135,8 +135,11 @@ def translate_screen(img: Image.Image, ocr, lookup, chain, cache, target: str, l
                 cache.put(b.text, target, tr, engine)
         if progress and i + step < len(todo):
             progress(shown())
-    log(f"[pantalla{' parcial' if area else ''}] {len(blocks)} bloques ({len(blocks) - len(todo)} ya conocidos) · "
-        f"OCR {t_ocr * 1000:.0f} ms · traducción {(time.perf_counter() - t1) * 1000:.0f} ms")
+    # Las relecturas parciales vacías son el 90 % de las vueltas del modo en vivo: no
+    # se registran (salvo si tardan, que eso sí interesa).
+    if blocks or not area or time.perf_counter() - t0 > 1.0:
+        log(f"[pantalla{' parcial' if area else ''}] {len(blocks)} bloques ({len(blocks) - len(todo)} ya conocidos) · "
+            f"OCR {t_ocr * 1000:.0f} ms · traducción {(time.perf_counter() - t1) * 1000:.0f} ms")
     return shown()
 
 
@@ -218,7 +221,8 @@ class ScreenSession:
         return any(x <= cx <= x + w and y <= cy <= y + h for x, y, w, h in self.exclude)
 
     def _first(self):
-        """Primera lectura completa. Devuelve (imagen, referencia) o None si se paró."""
+        """Primera lectura completa. Devuelve la imagen leída, o None si se paró o
+        no hay captura."""
         while not self._stop:
             try:
                 frame = self.grab()
@@ -244,7 +248,7 @@ class ScreenSession:
         moved_at = np.zeros(ref.shape)
         quiet_until = np.zeros(ref.shape)    # mundo animado sin texto: se ignora un rato
         ignore_until = np.zeros(ref.shape)   # etiquetas animadas (mismo texto): se ignoran un rato
-        hidden: set[int] = set()
+        hidden: set[Block] = set()      # traducciones ocultas porque su fondo cambió
         watch = np.ones(ref.shape, bool)
         if self.area:   # modo zona: solo se vigila esa zona
             ax, ay, aw, ah = self.area
@@ -253,6 +257,7 @@ class ScreenSession:
         for x, y, w, h in self.exclude:
             watch[max(0, y) // c:(y + h) // c + 1, max(0, x) // c:(x + w) // c + 1] = False
         was_hidden = False
+        fail = ["", 0.0, 0]        # último fallo de captura registrado: mensaje, cuándo, repeticiones calladas
         while not self._stop:
             time.sleep(self.poll)
             try:
@@ -266,7 +271,14 @@ class ScreenSession:
             except Exception as e:  # noqa: BLE001 - la sesión no debe morir por un fallo de captura
                 if self._stop:
                     return
-                log(f"[pantalla] fallo de captura: {e}")
+                # El mismo fallo, una vez y luego como mucho cada 30 s (si no, dos por segundo).
+                msg, t = str(e), time.monotonic()
+                if msg != fail[0] or t - fail[1] >= 30:
+                    again = f" (repetido {fail[2]} veces)" if msg == fail[0] and fail[2] else ""
+                    log(f"[pantalla] fallo de captura: {msg}{again}")
+                    fail[:] = [msg, t, 0]
+                else:
+                    fail[2] += 1
                 time.sleep(0.5)
                 continue
             if frame is None:
@@ -291,11 +303,11 @@ class ScreenSession:
             dirty = (np.abs(thumb - ref) > self.DIFF) & watch & (ignore_until <= now)
 
             # 1) Ocultar al instante las traducciones cuyo fondo cambió.
-            newly = [b for b in self.blocks if id(b) not in hidden
+            newly = [b for b in self.blocks if b not in hidden
                      and dirty[self._cells(b, dirty.shape)].mean() > 0.08]
             if newly:
-                hidden |= {id(b) for b in newly}
-                self.emit([b for b in self.blocks if id(b) not in hidden])
+                hidden |= set(newly)
+                self.emit([b for b in self.blocks if b not in hidden])
 
             # 2) Leer los trozos que cambiaron y ya están quietos, aunque alrededor
             #    siga moviéndose el combate. Primero los que tapan traducciones
@@ -304,7 +316,7 @@ class ScreenSession:
             if not ready.any():
                 continue
             H, W = frame.shape[:2]
-            hidden_blocks = [b for b in self.blocks if id(b) in hidden]
+            hidden_blocks = [b for b in self.blocks if b in hidden]
 
             def priority(z):
                 zx, zy, zw, zh = z
@@ -332,8 +344,8 @@ class ScreenSession:
                     # Mismo texto en el mismo sitio: era animación (un botón que brilla).
                     for b in old:
                         ignore_until[self._cells(b, ignore_until.shape)] = now + 6
-                    if any(id(b) in hidden for b in old):
-                        hidden -= {id(b) for b in old}
+                    if hidden & set(old):
+                        hidden -= set(old)
                         changed_any = True
                     continue
                 self.blocks = [b for b in self.blocks if not inside(b)] + new
@@ -341,6 +353,6 @@ class ScreenSession:
             if changed_any:
                 # Traducciones ocultas cuyo fondo ya volvió a ser el de antes.
                 still_dirty = (np.abs(thumb - ref) > self.DIFF) & watch
-                hidden = {id(b) for b in self.blocks if id(b) in hidden
+                hidden = {b for b in self.blocks if b in hidden
                           and still_dirty[self._cells(b, still_dirty.shape)].mean() > 0.08}
-                self.emit([b for b in self.blocks if id(b) not in hidden])
+                self.emit([b for b in self.blocks if b not in hidden])

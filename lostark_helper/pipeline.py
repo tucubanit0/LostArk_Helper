@@ -6,8 +6,10 @@ Solo se lee cuando la imagen cambia y luego se queda quieta `stable_ms`
 
 from __future__ import annotations
 
+import sys
 import threading
 import time
+import traceback
 from collections import deque
 from dataclasses import dataclass, field
 
@@ -45,10 +47,17 @@ class _Slot:
     pending_since: float | None = None
     has_text: bool = False
 
+    def reset(self):
+        """Olvidar lo leído: la próxima vez que se vigile, se vuelve a leer desde cero."""
+        self.thumb, self.pending, self.pending_since, self.has_text = None, True, None, False
+
 
 class Watcher:
     """Vigila la caja de diálogo y, durante cinemáticas (sin barra de habilidades),
     también la franja de subtítulos de las cinemáticas con bandas negras."""
+
+    ERROR_EVERY = 30.0        # s entre avisos del mismo error
+    ERROR_PAUSE = 1.0         # s de espera tras un error inesperado (si no, se repite cada 200 ms)
 
     def __init__(self, cfg: dict, capture: Capture, ocr, chain: TranslatorChain,
                  cache: TranslationCache, emit, region: Region, packs: Packs | None = None,
@@ -73,6 +82,10 @@ class Watcher:
         self._hud = True          # ¿se ve la barra de habilidades? (jugando, no en cinemática)
         self._letterbox = False   # ¿banda negra abajo? (cinemática panorámica)
         self._hidden = False
+        # Errores repetidos: el mismo mensaje se avisa una vez y luego como mucho cada ERROR_EVERY s.
+        self._err_msg = ""
+        self._err_at = 0.0
+        self._err_count = 0       # repeticiones calladas desde el último aviso
 
     @property
     def region(self) -> Region:
@@ -82,8 +95,11 @@ class Watcher:
     def stop(self):
         self._stop.set()
 
+    # set_region(s) se llaman desde el hilo de Qt mientras step() corre en el suyo:
+    # se sustituye la lista entera (asignación atómica) y step() trabaja con la
+    # lista que había al empezar.
     def set_region(self, region: Region):
-        self.slots[0] = _Slot(tuple(region))
+        self.slots = [_Slot(tuple(region))] + self.slots[1:]
         self._last_text = ""
 
     def set_regions(self, region: Region, extra: list[Region]):
@@ -91,39 +107,76 @@ class Watcher:
         self.slots = [_Slot(tuple(region))] + [_Slot(tuple(r), main=False) for r in extra]
         self._last_text = ""
 
+    def _forget(self):
+        """Juego oculto o vigilancia en pausa: lo que hubiera en pantalla ya no se
+        ve. Al volver se relee todo (si no, el mismo diálogo de antes, que no ha
+        cambiado, se quedaría sin traducción)."""
+        for sl in self.slots:
+            sl.reset()
+        self._shown, self._last_text, self._empty_since = False, "", None
+
+    def _report(self, message: str, detail: str = "") -> None:
+        """Emite un error sin inundar el registro: el mismo mensaje sale una vez y
+        luego como mucho cada ERROR_EVERY s, con cuántas veces se repitió."""
+        now = time.monotonic()
+        shown = message
+        if message == self._err_msg:
+            if now - self._err_at < self.ERROR_EVERY:
+                self._err_count += 1
+                return
+            if self._err_count:
+                shown += f" (repetido {self._err_count} veces en {now - self._err_at:.0f} s)"
+        elif detail:
+            print(detail, file=sys.stderr, flush=True)   # la primera vez, con el detalle (traza)
+        self._err_msg, self._err_at, self._err_count = message, now, 0
+        self.emit(Event("error", message=shown))
+
     def run(self):
         from .capture import GameHidden
 
+        was_paused = False
         while not self._stop.is_set():
             t0 = time.monotonic()
-            if not self.paused:
+            if self.paused:
+                if not was_paused:   # la app oculta la traducción al pausar
+                    self._forget()
+                was_paused = True
+            else:
+                was_paused = False
                 try:
                     self.step(t0)
                     self._hidden = False
                 except GameHidden:
-                    if not self._hidden and self._shown:
-                        self.emit(Event("clear"))
-                        self._shown, self._last_text = False, ""
+                    if not self._hidden:
+                        if self._shown:
+                            self.emit(Event("clear"))
+                        self._forget()
                     self._hidden = True
                     self._stop.wait(0.5)
                 except CaptureError as e:
-                    self.emit(Event("error", message=f"Captura: {e}"))
+                    self._report(f"Captura: {e}")
                     self._stop.wait(2.0)
                 except Exception as e:  # noqa: BLE001 - el bucle no debe morir
-                    self.emit(Event("error", message=f"{type(e).__name__}: {e}"))
+                    self._report(f"{type(e).__name__}: {e}", traceback.format_exc())
+                    self._stop.wait(self.ERROR_PAUSE)
             self._stop.wait(max(0.0, self.poll - (time.monotonic() - t0)))
 
     # ---------------------------------------------------------------- lógica
-    def step(self, now: float):
+    def _active(self, sl: _Slot) -> bool:
         # La franja de cinemática solo cuenta con bandas negras de verdad (la caja de
         # diálogo, abajo, completamente negra): jugando o en menús, ahí hay nombres,
         # números de daño o ventanas.
-        active = [sl for sl in self.slots if sl.main or (self._letterbox and not self._hud)]
+        return sl.main or (self._letterbox and not self._hud)
+
+    def step(self, now: float):
+        slots = self.slots        # la de este paso, aunque set_regions la cambie a la vez
+        active = [sl for sl in slots if self._active(sl)]
         grab_many = getattr(self.capture, "grab_many", None)
         frames = grab_many([sl.region for sl in active]) if grab_many else \
             [self.capture.grab(sl.region) for sl in active]
         for sl, frame in zip(active, frames):
-            if frame.size == 0:
+            if frame.size == 0:   # zona fuera de la imagen: ahí no hay texto
+                sl.reset()
                 continue
             if sl.main:
                 self._letterbox = float(np.percentile(frame[::2, ::2].max(axis=2), 99)) < 25
@@ -139,7 +192,13 @@ class Watcher:
                 sl.pending, sl.pending_since = False, None
                 self.process(frame, now, sl)
 
-        if any(sl.has_text for sl in self.slots):
+        # Las franjas que han dejado de vigilarse (la de cinemática al volver la barra
+        # de habilidades) no cuentan como "con texto": si no, la traducción del último
+        # subtítulo no se borraría nunca. Y al volver a vigilarlas se leen de nuevo.
+        for sl in slots:
+            if not self._active(sl) and (sl.has_text or sl.thumb is not None):
+                sl.reset()
+        if any(sl.has_text for sl in slots):
             self._empty_since = None
         elif self._empty_since is None:
             self._empty_since = now

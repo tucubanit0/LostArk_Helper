@@ -14,6 +14,10 @@ Cómo se aplica:
   una marca que el modelo copia tal cual ("ZZA") y después por la traducción
   oficial. Si el texto entero es un término (un botón, un título), se usa la
   traducción directamente.
+  Un término de una sola palabra pegado a otra palabra con mayúscula que no está
+  en el glosario no se sustituye: forma parte de un nombre propio o de un
+  compuesto ("Mount Zagoras", "Guild Hall") que el traductor ordena mejor solo
+  (con la marca salían "Montura Zagoras", "Sala Gremio").
 """
 
 from __future__ import annotations
@@ -66,6 +70,43 @@ def _plural(t: Term) -> Term:
     head, _, rest = t.es.partition(" ")
     es = _plural_word(head) + (" " + rest if rest else "")
     return Term(t.en + "s", es, t.tipo, t.notas, {"m": "mp", "f": "fp"}.get(t.genero, t.genero), t.fuente)
+
+
+# Palabra con mayúscula inicial (posible parte de un nombre propio) y lo que abre
+# una frase o un inciso: la primera palabra de una frase lleva mayúscula sin ser un nombre.
+_CAP_WORD = re.compile(r"[^\W\d_][\w'’\-]*")
+_OPENERS = "\"'“‘([¡¿"
+_SENTENCE_END = (".", "!", "?", ":", ";", ">", "→", "•", "…", "-", "–", "—")
+
+
+def _is_cap(word: str) -> bool:
+    """¿Palabra con mayúscula que puede ser parte de un nombre? Las abreviaturas
+    cortas ("Lv. 318", "HP") y el pronombre "I" ("I'll") no cuentan."""
+    return (bool(word) and word[0].isupper() and sum(c.isalpha() for c in word) >= 3
+            and word not in ("I'll", "I've"))
+
+
+def _cap_run(text: str, start: int, end: int) -> int:
+    """Cuántas palabras con mayúscula seguidas (sin puntuación entre medias) forman
+    la racha que contiene text[start:end]."""
+    def cap(tok: str) -> bool:
+        return tok[:1].isupper() and bool(_CAP_WORD.fullmatch(tok))
+
+    n = 1
+    if text[:start][-1:].isspace():
+        for tok in reversed(text[:start].split()):
+            if not cap(tok):
+                break
+            n += 1
+    if text[end:][:1].isspace():
+        for tok in text[end:].split():
+            w = _CAP_WORD.match(tok)
+            if not (tok[:1].isupper() and w):
+                break
+            n += 1
+            if w.end() < len(tok):     # "Services." cuenta, pero la puntuación corta la racha
+                break
+    return n
 
 
 def _placeholder(i: int) -> str:
@@ -178,7 +219,15 @@ class Glossary:
                 found.append((ph, term, orig))
             return by_key[key]
 
-        text = self._rx.sub(sub, text)
+        matches = list(self._rx.finditer(text))
+        spans = [m.span(1) for m in matches]
+        parts, pos = [], 0
+        for m in matches:
+            if self._inside_name(text, m.start(1), m.end(1), spans):
+                continue
+            parts += [text[pos:m.start(1)], sub(m)]
+            pos = m.end(1)
+        text = "".join(parts) + text[pos:]
         # Números: el traductor automático los estropea ("99,999,999,999" -> "99.999.999.1999").
         # Van con marca y vuelven tal cual los largos o con separadores de miles; los
         # cortos ("25.5%", "11:00") los traduce bien y la frase queda más natural.
@@ -188,6 +237,47 @@ class Glossary:
             return ph
         text = re.sub(r"(?<![\w])\d[\d,.:/]*\d(?![\w])", lambda m: num(m) if ("," in m.group(0) or "/" in m.group(0) or len(m.group(0)) >= 5) else m.group(0), text)
         return text, found
+
+    def _inside_name(self, text: str, start: int, end: int, spans: list[tuple[int, int]]) -> bool:
+        """¿Es este término de una palabra parte de un nombre más largo que no está en
+        el glosario? Sí si va pegado (solo con espacios) a otra palabra con mayúscula
+        que no es de ningún término: "Mount Zagoras", "Gold Coast", "Guild Hall".
+        No cuentan la primera palabra de la frase ("Earn Gold", "Use Gold to…") ni las
+        palabras que son términos ("Kazeros Raid", "Archdemon Kazeros"). Los nombres
+        que no se traducen (es == en) se protegen siempre: la marca los deja intactos.
+        Cuatro o más palabras con mayúscula seguidas tampoco son un nombre: son una
+        hilera de botones o pestañas que el OCR juntó ("Roster Character Adventure Guide")."""
+        orig = text[start:end]
+        if " " in orig or "-" in orig:
+            return False
+        term = self._exact.get(orig.lower())
+        if term is not None and term.es == term.en:
+            return False
+        if _cap_run(text, start, end) >= 4:
+            return False
+
+        def is_term(a: int, b: int) -> bool:
+            return any(s <= a and b <= e for s, e in spans)
+
+        # Palabra siguiente.
+        m = re.match(r"[ \t]+", text[end:])
+        if m:
+            a = end + m.end()
+            w = _CAP_WORD.match(text, a)
+            if w and _is_cap(w.group(0)) and not is_term(a, w.end()):
+                return True
+        # Palabra anterior (pegada: sin coma ni punto entre medias).
+        m = re.search(r"(\S+)[ \t]+$", text[:start])
+        if m:
+            tok = m.group(1)
+            a = m.start(1) + (len(tok) - len(tok.lstrip(_OPENERS)))
+            word = text[a:m.end(1)]
+            opens = a > m.start(1) or not text[:m.start(1)].strip() \
+                or text[:m.start(1)].rstrip().endswith(_SENTENCE_END)
+            if (_CAP_WORD.fullmatch(word) and _is_cap(word) and not opens
+                    and not is_term(a, m.end(1))):
+                return True
+        return False
 
     @staticmethod
     def restore(translation: str, found: list[tuple[str, Term, str]]) -> str:
