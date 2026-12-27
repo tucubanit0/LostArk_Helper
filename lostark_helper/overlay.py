@@ -258,21 +258,26 @@ class ScreenOverlay(QWidget):
 
 
 def layout_blocks(blocks, max_w: int, max_h: int):
-    """Calcula dónde y con qué letra va cada traducción, sin que se pisen.
+    """Calcula dónde y con qué letra va cada traducción.
 
-    - Renglón único: sin cortar palabras (se reduce la letra y, si no basta, la
-      caja se ensancha centrada sobre el original).
-    - Párrafo: ajuste de línea; si el español (≈20 % más largo) no cabe, primero
-      se reduce la letra y luego la caja crece hacia abajo.
-    - Si una caja crecida tapa a la de debajo, esa se desplaza hacia abajo (y así
-      en cadena), en vez de quedar una encima de otra.
+    Dos reglas: cada caja tapa su texto original (que no asome el inglés) y
+    ninguna pisa a otra. Como el español ocupa ~20 % más:
+    - Renglón único: sin cortar palabras. Se reduce un poco la letra; si no basta,
+      la caja se ensancha centrada hasta donde empiecen sus vecinas, y si aún no
+      cabe se reduce más la letra.
+    - Párrafo: ajuste de línea. Puede crecer hacia abajo solo hasta el siguiente
+      texto que tenga debajo; si no cabe, se reduce la letra. Los párrafos de una
+      misma columna (la descripción de una misión) usan todos la misma letra.
+    - Solo si nada de eso basta (letra ya mínima) una caja se sale de su hueco.
     Devuelve [(bloque, QRectF, QFont, flags)]."""
     from statistics import median
 
     from PySide6.QtCore import QRectF
     from PySide6.QtGui import QFontMetricsF
 
-    med = median([b.line_h for b in blocks]) if blocks else 20
+    if not blocks:
+        return []
+    med = median([b.line_h for b in blocks])
 
     def estimate(b):
         single = b.h < 1.6 * b.line_h
@@ -289,56 +294,132 @@ def layout_blocks(blocks, max_w: int, max_h: int):
 
     ests = [estimate(b) for b in blocks]
     para = [e for single, e in ests if not single]
-    ref = median(para) if para else (median([e for _, e in ests]) if ests else 14)
+    ref = median(para) if para else median([e for _, e in ests])
+    n = len(blocks)
+    rects = [QRectF(b.x - 5, b.y - 4, b.w + 10, b.h + 9) for b in blocks]
+    # Renglones muy juntos ("Candaria Territory" encima de "South Vern"): los textos no
+    # se pisan, pero los márgenes sí. El margen se corta a mitad del hueco entre los dos.
+    for i in range(n):
+        for j in range(n):
+            if i == j:
+                continue
+            a, c = blocks[i], blocks[j]
+            ra, rc = rects[i], rects[j]
+            same_col = min(a.x + a.w, c.x + c.w) - max(a.x, c.x) > 0
+            same_row = min(a.y + a.h, c.y + c.h) - max(a.y, c.y) > 0
+            if same_col and c.y >= a.y + a.h - 1 and ra.bottom() > rc.top():     # c debajo de a
+                mid = (a.y + a.h + c.y) / 2
+                ra.setBottom(max(a.y + a.h, mid - 0.5))
+                rc.setTop(min(c.y, mid + 0.5))
+            elif same_row and c.x >= a.x + a.w - 1 and ra.right() > rc.left():   # c a la derecha
+                mid = (a.x + a.w + c.x) / 2
+                ra.setRight(max(a.x + a.w, mid - 0.5))
+                rc.setLeft(min(c.x, mid + 0.5))
+    sizes = [0.0] * n
+    flags = [0] * n
+    MIN = 9.0
+    wrap = int(Qt.TextWordWrap | Qt.AlignLeft | Qt.AlignTop)
+    line = int(Qt.AlignLeft | Qt.AlignVCenter)
 
-    out = []
-    for b, (single, est) in zip(blocks, ests):
-        rect = QRectF(b.x - 5, b.y - 4, b.w + 10, b.h + 9)
-        # Todas las etiquetas cerca del tamaño de los párrafos (los títulos, algo mayores).
-        base = min(max(est, 0.85 * ref), 1.35 * ref) if single else est
+    def font(size):
         f = QFont()
-        if single:
-            flags = int(Qt.AlignLeft | Qt.AlignVCenter)
-            size = base
-            while True:
-                f.setPixelSize(int(size))
-                need_w = QFontMetricsF(f).horizontalAdvance(b.translation) + 10
-                if need_w <= rect.width() or size <= max(10, base * 0.9):
-                    break
-                size -= 0.5
-            if need_w > rect.width():  # ensanchar centrado sobre el original
-                cx = rect.center().x()
-                left = min(max(0.0, cx - need_w / 2), max(0.0, max_w - need_w))
-                rect = QRectF(left, rect.top(), need_w, rect.height())
-        else:
-            flags = int(Qt.TextWordWrap | Qt.AlignLeft | Qt.AlignTop)
-            size = base
-            while True:
-                f.setPixelSize(int(size))
-                need = QFontMetricsF(f).boundingRect(rect.adjusted(5, 3, -5, 0), flags, b.translation)
-                if need.height() + 6 <= rect.height() or size <= max(10, base * 0.72):
-                    break
-                size -= 0.5
-            if need.height() + 6 > rect.height():  # crecer hacia abajo
-                rect.setHeight(need.height() + 6)
-        out.append([b, rect, f, flags])
+        f.setPixelSize(max(1, int(size)))
+        return f
 
-    # Quitar solapes: de arriba abajo, cada caja baja hasta quedar debajo de las que pisa.
-    out.sort(key=lambda t: (t[1].top(), t[1].left()))
+    def text_w(i, size):
+        return QFontMetricsF(font(size)).horizontalAdvance(blocks[i].translation) + 10
+
+    def text_h(i, size, r):
+        return QFontMetricsF(font(size)).boundingRect(r.adjusted(5, 3, -5, 0), wrap, blocks[i].translation).height() + 6
+
+    def room(i, r):
+        """Hasta dónde puede crecer r sin pisar a otra caja: (abajo, izquierda, derecha)."""
+        bottom, left, right = float(max_h), 0.0, float(max_w)
+        for j in range(n):
+            if j == i:
+                continue
+            q = rects[j]
+            if q.right() > r.left() + 2 and q.left() < r.right() - 2 and q.top() >= r.bottom() - 3:
+                bottom = min(bottom, q.top() - 2)          # debajo, en la misma columna
+            if q.bottom() > r.top() + 2 and q.top() < r.bottom() - 2:   # en la misma franja
+                if q.right() <= r.left() + 3:
+                    left = max(left, q.right() + 2)
+                if q.left() >= r.right() - 3:
+                    right = min(right, q.left() - 2)
+        return bottom, left, right
+
+    order = sorted(range(n), key=lambda i: (rects[i].top(), rects[i].left()))
+    for i in order:
+        single, est = ests[i]
+        r = rects[i]
+        if single:
+            # Todas las etiquetas cerca del tamaño de los párrafos (los títulos, algo mayores).
+            base = min(max(est, 0.85 * ref), 1.35 * ref)
+            size = base
+            while text_w(i, size) > r.width() and size > max(10.0, base * 0.9):
+                size -= 0.5
+            need = text_w(i, size)
+            if need > r.width():
+                _bottom, left, right = room(i, r)
+                while need > max(r.width(), right - left) and size > MIN:
+                    size -= 0.5
+                    need = text_w(i, size)
+                w = max(r.width(), need)
+                lo, hi = min(left, r.left()), max(right, r.right())
+                x = min(max(lo, r.center().x() - w / 2), max(lo, hi - w))
+                rects[i] = QRectF(x, r.top(), w, r.height())
+            sizes[i], flags[i] = size, line
+        else:
+            base = est
+            bottom, _l, _r = room(i, r)
+            limit = max(r.height(), bottom - r.top())
+            size = base
+            while text_h(i, size, r) > limit and size > max(MIN, base * 0.6):
+                size -= 0.5
+            r.setHeight(max(r.height(), text_h(i, size, r)))
+            sizes[i], flags[i] = size, wrap
+
+    # Misma letra en los párrafos de una misma columna (la de quien tiene menos sitio).
+    paras = [i for i in range(n) if flags[i] == wrap]
+    groups: list[list[int]] = []
+    for i in paras:
+        for g in groups:
+            j = g[0]
+            if abs(rects[i].left() - rects[j].left()) < 30 and \
+                    min(rects[i].right(), rects[j].right()) - max(rects[i].left(), rects[j].left()) > 0.6 * rects[i].width():
+                g.append(i)
+                break
+        else:
+            groups.append([i])
+    for g in groups:
+        common = min(sizes[i] for i in g)
+        for i in g:
+            if sizes[i] != common:
+                sizes[i] = common
+                b = blocks[i]
+                orig_h = b.y + b.h + 1 - rects[i].top()
+                rects[i].setHeight(max(orig_h, text_h(i, common, rects[i])))
+
+    # Último recurso: si aún se pisan (letra ya mínima), bajar la de abajo. Salvo si
+    # los textos originales ya se pisaban (el OCR da cajas que se solapan en dos
+    # renglones apilados): ahí cada caja debe tapar el suyo aunque toque a la vecina.
+    def orig(k):
+        b = blocks[k]
+        return QRectF(b.x, b.y, b.w, b.h)
+
     placed = []
-    for item in out:
-        r = item[1]
-        moved = True
-        while moved:
-            moved = False
-            for q in placed:
-                if r.intersects(q) and r.intersected(q).width() > 4 and r.intersected(q).height() > 2:
-                    r.moveTop(q.bottom() + 2)
-                    moved = True
+    for i in sorted(range(n), key=lambda k: (rects[k].top(), rects[k].left())):
+        r = rects[i]
+        for j in placed:
+            q = rects[j]
+            if orig(i).intersects(orig(j)):
+                continue
+            if r.intersects(q) and r.intersected(q).width() > 4 and r.intersected(q).height() > 2:
+                r.moveTop(q.bottom() + 2)
         if r.bottom() > max_h:
             r.moveBottom(max_h)
-        placed.append(r)
-    return out
+        placed.append(i)
+    return [[blocks[i], rects[i], font(sizes[i]), flags[i]] for i in range(n)]
 
 
 def paint_blocks(p: QPainter, blocks, max_w: int, max_h: int):

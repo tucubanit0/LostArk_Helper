@@ -28,9 +28,15 @@ def una_blocks():
 
 
 def overlaps(out):
+    """Cajas que se pisan, salvo las de textos que ya se pisaban en el original
+    (dos renglones apilados con cajas de OCR solapadas): ahí es inevitable."""
+    from PySide6.QtCore import QRectF
+
     bad = []
     for i, (a, ra, _f, _fl) in enumerate(out):
         for b, rb, _f2, _fl2 in out[i + 1:]:
+            if QRectF(a.x, a.y, a.w, a.h).intersects(QRectF(b.x, b.y, b.w, b.h)):
+                continue
             if ra.intersects(rb):
                 it = ra.intersected(rb)
                 if it.width() > OVERLAP_W and it.height() > OVERLAP_H:
@@ -74,9 +80,6 @@ def test_cajas_dentro_de_la_pantalla(layout):
         assert r.bottom() <= H, b.text
 
 
-@pytest.mark.xfail(reason="cuando una caja crece o se solapa, layout_blocks baja la de debajo y deja el "
-                          "inglés al descubierto (p. ej. 'South Vern' bajo 'Candaria Territory', o el segundo "
-                          "párrafo de la descripción)", strict=False)
 def test_cajas_cubren_el_texto_original(layout):
     assert uncovered(layout(una_blocks(), W, H)) == []
 
