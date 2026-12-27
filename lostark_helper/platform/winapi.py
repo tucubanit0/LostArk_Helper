@@ -33,13 +33,27 @@ if IS_WINDOWS:
     user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
     user32.ClientToScreen.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.POINT)]
     user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    user32.RegisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int, wintypes.UINT, wintypes.UINT]
+    user32.UnregisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int]
+
+
+class WINDOWPLACEMENT(ctypes.Structure):
+    _fields_ = [("length", wintypes.UINT), ("flags", wintypes.UINT), ("showCmd", wintypes.UINT),
+                ("ptMinPosition", wintypes.POINT), ("ptMaxPosition", wintypes.POINT),
+                ("rcNormalPosition", wintypes.RECT)]
+
+
+if IS_WINDOWS:
+    user32.GetWindowPlacement.argtypes = [wintypes.HWND, ctypes.POINTER(WINDOWPLACEMENT)]
 
 GWL_EXSTYLE = -20
 WS_EX_TRANSPARENT = 0x00000020
 WS_EX_TOOLWINDOW = 0x00000080
 WS_EX_LAYERED = 0x00080000
 WS_EX_NOACTIVATE = 0x08000000
+WDA_NONE = 0x00000000                   # se ve en las capturas (lo normal)
 WDA_EXCLUDEFROMCAPTURE = 0x00000011     # Windows 10 2004 o posterior
+ERROR_HOTKEY_ALREADY_REGISTERED = 1409
 WM_HOTKEY = 0x0312
 WM_QUIT = 0x0012
 MOD_ALT, MOD_CONTROL, MOD_SHIFT, MOD_WIN, MOD_NOREPEAT = 0x1, 0x2, 0x4, 0x8, 0x4000
@@ -88,6 +102,15 @@ def exclude_from_capture(hwnd: int) -> bool:
     return ok
 
 
+def include_in_capture(hwnd: int) -> bool:
+    """Lo contrario: la ventana vuelve a salir en capturas, OBS o Discord (opción
+    «Mostrar traducciones en capturas»). No toca CAPTURE_EXCLUSION: que el usuario
+    quiera ver las traducciones no dice nada de si Windows sabe excluirlas."""
+    if not IS_WINDOWS:
+        return False
+    return bool(user32.SetWindowDisplayAffinity(hwnd, WDA_NONE))
+
+
 # --------------------------------------------------------------------------- #
 # Ventana del juego
 # --------------------------------------------------------------------------- #
@@ -101,7 +124,8 @@ def window_title(hwnd: int) -> str:
 
 def find_window(prefix: str = "LOST ARK") -> int | None:
     """Ventana visible cuyo título empieza por "LOST ARK" (no basta con que lo
-    contenga: el explorador o un editor pueden tener "LostArk" en el título)."""
+    contenga: el explorador o un editor pueden tener "LostArk" en el título). Si
+    hay varias (la de carga o el lanzador pueden llamarse parecido), la más grande."""
     if not IS_WINDOWS:
         return None
     found: list[int] = []
@@ -110,11 +134,26 @@ def find_window(prefix: str = "LOST ARK") -> int | None:
     def cb(hwnd, _lparam):
         if user32.IsWindowVisible(hwnd) and window_title(hwnd).startswith(prefix):
             found.append(hwnd)
-            return False
         return True
 
     user32.EnumWindows(cb, 0)
-    return found[0] if found else None
+    return max(found, key=window_area) if found else None
+
+
+def window_area(hwnd: int) -> int:
+    """Área de dibujo en píxeles; si está minimizada, la que tendrá al restaurarla
+    (minimizada mide 0 y perdería frente a cualquier ventana pequeña)."""
+    if not hwnd or not user32.IsWindow(hwnd):
+        return 0
+    if is_minimized(hwnd):
+        wp = WINDOWPLACEMENT()
+        wp.length = ctypes.sizeof(WINDOWPLACEMENT)
+        if user32.GetWindowPlacement(hwnd, ctypes.byref(wp)):
+            r = wp.rcNormalPosition
+            return max(0, r.right - r.left) * max(0, r.bottom - r.top)
+        return 0
+    g = client_rect(hwnd)
+    return g[2] * g[3] if g else 0
 
 
 def client_rect(hwnd: int) -> tuple[int, int, int, int] | None:
@@ -155,16 +194,22 @@ def window_pid(hwnd: int) -> int:
 _VK = {**{chr(c): c for c in range(ord("A"), ord("Z") + 1)},
        **{str(d): 0x30 + d for d in range(10)},
        **{f"F{i}": 0x6F + i for i in range(1, 13)}}
-_MODS = {"ctrl": MOD_CONTROL, "alt": MOD_ALT, "shift": MOD_SHIFT, "win": MOD_WIN}
+_MODS = {"ctrl": MOD_CONTROL, "control": MOD_CONTROL, "alt": MOD_ALT, "shift": MOD_SHIFT,
+         "win": MOD_WIN}
 
 
 def parse_hotkey(spec: str) -> tuple[int, int]:
-    """"ctrl+alt+z" -> (modificadores, tecla virtual)."""
+    """"ctrl+alt+z", "ctrl+shift+f5", "f9" -> (modificadores, tecla virtual).
+
+    Modificadores: ctrl, alt, shift, win. Teclas: A–Z, 0–9, F1–F12. En teclados
+    españoles AltGr es Ctrl+Alt: ctrl+alt+TECLA también salta con AltGr+TECLA."""
     mods, vk = 0, 0
     for part in spec.lower().replace(" ", "").split("+"):
         if part in _MODS:
             mods |= _MODS[part]
         elif part.upper() in _VK:
+            if vk:
+                raise ValueError(f"atajo con dos teclas: {spec!r}")
             vk = _VK[part.upper()]
         else:
             raise ValueError(f"tecla desconocida en el atajo {spec!r}: {part!r}")
@@ -193,16 +238,26 @@ class Hotkeys:
     def _run(self):
         self._thread_id = kernel32.GetCurrentThreadId()
         names = {}
+        used: dict[tuple[int, int], str] = {}
         for i, (name, spec) in enumerate(self.keys.items(), start=1):
+            if not spec:
+                continue                         # atajo desactivado ("")
             try:
-                mods, vk = parse_hotkey(spec)
+                combo = parse_hotkey(spec)
             except ValueError as e:
                 self.failed.append(f"{name}: {e}")
                 continue
-            if user32.RegisterHotKey(None, i, mods, vk):
+            if combo in used:
+                self.failed.append(f"{name} ({spec}): repetido, ya es el de «{used[combo]}»")
+                continue
+            if user32.RegisterHotKey(None, i, *combo):
                 names[i] = name
+                used[combo] = name
             else:
-                self.failed.append(f"{name} ({spec}): ocupado por otro programa")
+                err = ctypes.get_last_error()
+                why = ("ocupado por otro programa" if err == ERROR_HOTKEY_ALREADY_REGISTERED
+                       else f"Windows no lo acepta (error {err})")
+                self.failed.append(f"{name} ({spec}): {why}")
         self._ready.set()
         msg = wintypes.MSG()
         while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:

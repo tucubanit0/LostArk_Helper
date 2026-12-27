@@ -5,7 +5,8 @@
     zona      arrastrar un rectángulo y traducir solo eso
     toggle    ocultar / mostrar la traducción de diálogos
 
-Windows: atajos globales propios (config.json → hotkeys, Ctrl+Alt+Z/X/C).
+Windows: atajos globales propios (config.json → hotkeys, Ctrl+Alt+Z/X/C) y la
+opción «Mostrar traducciones en capturas» en el menú de la bandeja.
 Linux (Wayland): atajos de KDE que envían la orden por un socket (ver README).
 """
 
@@ -144,8 +145,18 @@ def run(cfg: dict, replay=None) -> int:
         from .model_download import ensure_with_dialog
         ensure_with_dialog(C.MODELS_DIR / cfg["translate"]["local_model"])
 
+    # Hilos del OCR y del traductor: 0 = automático (la mitad de los núcleos, entre 2
+    # y 6), para dejar procesador al juego. Lo resuelto no va a config.json: se pasa
+    # en una copia de la configuración.
+    ocr_threads = C.resolve_threads(cfg["ocr"].get("threads"))
+    tr_threads = C.resolve_threads(cfg["translate"].get("threads"))
+    print(f"Hilos: OCR {ocr_threads}, traductor {tr_threads} (de {os.cpu_count()} núcleos lógicos)")
+
+    def ocr_spec(spec: str) -> str:
+        return engines.limit_threads(spec, ocr_threads)
+
     glossary = Glossary.load()
-    chain = build_chain(cfg, glossary)
+    chain = build_chain({**cfg, "translate": {**cfg["translate"], "threads": tr_threads}}, glossary)
     if not chain.translators:
         print("No hay ningún traductor disponible.")
         return 1
@@ -157,7 +168,7 @@ def run(cfg: dict, replay=None) -> int:
     packs = Packs.load(target=cfg["translate"]["target"])
     if len(packs):
         print(f"Paquetes comunitarios: {len(packs)} frases")
-    ocr = engines.create(cfg["ocr"]["engine"])
+    ocr = engines.create(ocr_spec(cfg["ocr"]["engine"]))
 
     # ----------------------------------------------------------- captura
     if replay is not None:
@@ -182,6 +193,23 @@ def run(cfg: dict, replay=None) -> int:
         extra = [C.scaled(C.PRESETS["cine_banda"], g)] if cfg.get("cinematic_band", True) else []
         return main, extra
 
+    # «Mostrar traducciones en capturas» (solo Windows: en Linux la captura de KWin es
+    # de la ventana del juego y nunca incluye las nuestras). Va antes de crear ventanas.
+    has_capture_option = hasattr(P, "set_visible_in_captures")
+
+    def in_captures_option() -> bool:
+        return has_capture_option and bool(cfg["overlay"].get("visible_in_captures"))
+
+    if has_capture_option:
+        P.set_visible_in_captures(in_captures_option())
+
+    def captures_see_us() -> bool:
+        """¿Nuestra propia captura vería las traducciones? Sí si el sistema no sabe
+        excluirlas (Windows antiguo) o si el usuario quiere verlas en sus capturas.
+        Entonces el modo pantalla no sigue en vivo, se ocultan al capturar y ninguna
+        traducción tapa otra zona que se lea."""
+        return not P.capture_exclusion_supported() or in_captures_option()
+
     class Bridge(QObject):
         event = Signal(object)
         screen_done = Signal(object, object)   # (geometría del juego, bloques o None)
@@ -193,11 +221,23 @@ def run(cfg: dict, replay=None) -> int:
     overlay = Overlay(cfg)
     current_geom = {"g": game_geometry()}
     main_region, extra = regions_for(current_geom["g"])
+    zones = {"main": main_region, "extra": extra}      # lo que vigila el modo diálogo
     overlay.set_region(main_region)
     watcher = Watcher(cfg, capture, ocr, chain, cache, bridge.event.emit, main_region, packs, extra_regions=extra)
 
+    def watched_zones(main_only=False):
+        """Zonas que lee el modo diálogo, si las capturas ven nuestras traducciones
+        (si no, una traducción encima de ellas no molesta)."""
+        if not captures_see_us():
+            return []
+        return [zones["main"]] if main_only else [zones["main"], *zones["extra"]]
+
     def on_event(ev: Event):
         t = ev.timings
+        if ev.kind in ("pending", "show"):
+            # La traducción de la caja de diálogo no puede tapar la franja de
+            # cinemática si la captura la ve: la leería como subtítulo.
+            overlay.avoid = watched_zones()
         if ev.region and ev.kind in ("pending", "show") and tuple(ev.region) != tuple(overlay.region or ()):
             overlay.set_region(ev.region)
         if ev.kind == "pending":
@@ -221,14 +261,15 @@ def run(cfg: dict, replay=None) -> int:
     def screen_engine():
         with ocr_lock:
             if screen_state["ocr"] is None:
-                spec = cfg["ocr"]["screen_engine"]
+                spec = ocr_spec(cfg["ocr"]["screen_engine"])
                 if cfg["ocr"].get("gpu", True) and P.NAME == "windows":
-                    spec += ",EngineConfig.onnxruntime.use_dml=1"   # DirectML si hay; si no, procesador
+                    # DirectML si hay; si no, procesador
+                    spec = engines.with_defaults(spec, {"EngineConfig.onnxruntime.use_dml": 1})
                 try:
                     screen_state["ocr"] = engines.create(spec)
                 except Exception as e:  # noqa: BLE001
                     print("Aviso: OCR acelerado no disponible, uso el procesador:", e)
-                    screen_state["ocr"] = engines.create(cfg["ocr"]["screen_engine"])
+                    screen_state["ocr"] = engines.create(ocr_spec(cfg["ocr"]["screen_engine"]))
             return screen_state["ocr"]
 
     def warmup():
@@ -253,7 +294,9 @@ def run(cfg: dict, replay=None) -> int:
         if g != current_geom["g"]:
             current_geom["g"] = g
             m, e = regions_for(g)
+            zones["main"], zones["extra"] = m, e
             watcher.set_regions(m, e)
+            overlay.avoid = watched_zones()
             overlay.set_region(m)
             print("Ventana del juego:", g)
 
@@ -273,10 +316,19 @@ def run(cfg: dict, replay=None) -> int:
     act_toggle = QAction(label("Ocultar diálogos", "toggle"), menu)
     act_pause = QAction("Pausar", menu)
     act_region = QAction("Fijar la caja de diálogo a mano…", menu)
+    act_captures = None
+    if has_capture_option:
+        act_captures = QAction(label("Mostrar traducciones en capturas", "capturas"), menu)
+        act_captures.setCheckable(True)
+        act_captures.setChecked(in_captures_option())
+        act_captures.setToolTip("Para capturas de pantalla, OBS o Discord. Mientras está activada, "
+                                "«Traducir pantalla» traduce una vez, sin seguir los cambios.")
+        menu.setToolTipsVisible(True)
     act_folder = QAction("Abrir carpeta del programa", menu)
     act_quit = QAction("Salir", menu)
-    for a in (act_screen, act_zone, act_toggle, act_pause, act_region, act_folder, act_quit):
-        menu.addAction(a)
+    for a in (act_screen, act_zone, act_toggle, act_pause, act_region, act_captures, act_folder, act_quit):
+        if a is not None:
+            menu.addAction(a)
     tray.setContextMenu(menu)
     tray.setToolTip("Lost Ark Helper — traductor")
 
@@ -294,37 +346,64 @@ def run(cfg: dict, replay=None) -> int:
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(C.ROOT)))
 
     selector_ref = {}
+    screen_ov = ScreenOverlay()
+
+    def with_clean_capture(fn, keep_hidden=()):
+        """fn() captura la pantalla para un selector. Si la captura vería nuestras
+        traducciones, se ocultan antes un momento (en el hilo de Qt, sin bloquearlo)
+        y vuelven después, salvo las de keep_hidden."""
+        shown = [w for w in (screen_ov, overlay) if w.isVisible()]
+        for w in keep_hidden:
+            w.hide()
+        if not shown or not captures_see_us():
+            fn()
+            return
+        for w in shown:
+            w.hide()
+
+        def go():
+            try:
+                fn()
+            finally:
+                for w in shown:
+                    if w not in keep_hidden:
+                        w.show()
+        QTimer.singleShot(80, go)     # que Windows recomponga la pantalla sin ellas
 
     def do_region():
         """Fijar la caja de diálogo a mano (si la automática no cuadra con tu interfaz)."""
         g = QRect(*game_geometry())
         was = watcher.paused
         watcher.paused = True
-        overlay.hide()
-        try:
-            img = game.grab() if game else None
-        except Cap.GameHidden:
-            img = None
-        if img is None:
-            img = base.grab((g.x(), g.y(), g.width(), g.height()))
-        sel = RegionSelector(img, g)
 
-        def chosen(r):
-            cfg["region"] = list(r)
-            if replay is None:
-                C.save(cfg)
-            overlay.set_region(r)
-            watcher.set_region(r)
-            watcher.paused = was
-            print("Caja de diálogo fijada:", r)
+        def pick():
+            try:
+                img = game.grab() if game else None
+            except Cap.GameHidden:
+                img = None
+            if img is None:
+                img = base.grab((g.x(), g.y(), g.width(), g.height()))
+            sel = RegionSelector(img, g)
 
-        sel.selected.connect(chosen)
-        sel.cancelled.connect(lambda: setattr(watcher, "paused", was))
-        selector_ref["w"] = sel
-        sel.show()
+            def chosen(r):
+                cfg["region"] = list(r)
+                if replay is None:
+                    C.save(cfg)
+                zones["main"] = tuple(r)
+                overlay.avoid = watched_zones()
+                overlay.set_region(r)
+                watcher.set_region(r)
+                watcher.paused = was
+                print("Caja de diálogo fijada:", r)
+
+            sel.selected.connect(chosen)
+            sel.cancelled.connect(lambda: setattr(watcher, "paused", was))
+            selector_ref["w"] = sel
+            sel.show()
+
+        with_clean_capture(pick, keep_hidden=(overlay,))
 
     # ------------------------------------------------- modo pantalla
-    screen_ov = ScreenOverlay()
 
     def stop_screen():
         sess = screen_state["session"]
@@ -334,7 +413,9 @@ def run(cfg: dict, replay=None) -> int:
         screen_ov.hide()
 
     def grab_hidden(g):
-        """Captura con nuestras ventanas ocultas (solo si el sistema no puede excluirlas)."""
+        """Captura con nuestras ventanas ocultas, para cuando la captura las vería
+        (captures_see_us). Se llama desde otro hilo: ocultarlas va en el de Qt. Si el
+        juego no se ve, GameHidden (el modo pantalla espera y lo reintenta)."""
         done = threading.Event()
         out = {}
 
@@ -346,14 +427,19 @@ def run(cfg: dict, replay=None) -> int:
 
             def take():
                 try:
-                    out["img"] = base.grab(g)
+                    img = game.grab() if game else None
+                    out["img"] = img if img is not None else base.grab(g)
+                except Exception as e:  # noqa: BLE001 - se relanza en el hilo que capturaba
+                    out["exc"] = e
                 finally:
                     for w in vis:
                         w.show()
                     done.set()
-            QTimer.singleShot(80, take)
+            QTimer.singleShot(80 if vis else 0, take)
         bridge.call.emit(hide_and_grab)
         done.wait(3)
+        if "exc" in out:
+            raise out["exc"]
         return out.get("img")
 
     def start_session(g, area=None, first=None):
@@ -367,21 +453,28 @@ def run(cfg: dict, replay=None) -> int:
             return translate_screen(Image.fromarray(frame), screen_engine(), watcher.lookup,
                                     chain, cache, target, area=a, progress=progress)
 
-        live = {"first": first, "fixed": False}
+        live = {"first": first, "fixed": False, "said": False}
 
         def grab():
             if live["first"] is not None:
                 f, live["first"] = live["first"], None
+                if captures_see_us():
+                    sess.stop()          # sin seguimiento en vivo: solo esta imagen
                 return f
-            if not P.capture_exclusion_supported():
+            if captures_see_us():
                 # La captura vería nuestras traducciones: una sola traducción fija,
                 # con el overlay oculto mientras se captura.
                 if live["fixed"]:
                     return None
+                if not live["said"]:
+                    live["said"] = True
+                    why = ("opción «Mostrar traducciones en capturas»" if in_captures_option()
+                           else "el sistema no permite excluir el overlay de las capturas")
+                    print(f"Modo pantalla sin seguimiento en vivo ({why})")
+                img = grab_hidden(g)     # GameHidden si el juego no se ve: se reintenta
                 live["fixed"] = True
-                print("Modo pantalla sin seguimiento en vivo (el sistema no permite excluir el overlay de las capturas)")
                 sess.stop()
-                return grab_hidden(g)
+                return img
             img = game.grab() if game else None
             if img is None:   # juego no localizado: una traducción fija de la pantalla
                 if live["fixed"]:
@@ -413,28 +506,32 @@ def run(cfg: dict, replay=None) -> int:
         if screen_state["session"]:
             stop_screen()
         g = game_geometry()
-        try:
-            img = game.grab() if game else None
-        except Cap.GameHidden:
-            return
-        if img is None:
-            overlay.hide()
-            img = base.grab(g)
-        sel = RegionSelector(img, QRect(*g), accept_on_release=True,
-                             hint="Arrastra sobre el texto que quieres traducir\nEsc o clic derecho: cancelar")
-        screen_state["selector"] = sel
 
-        def chosen(r):
-            screen_state["selector"] = None
-            x, y, w, h = r
-            start_session(g, area=(x - g[0], y - g[1], w, h), first=img)
+        def pick():
+            try:
+                img = game.grab() if game else None
+            except Cap.GameHidden:
+                return
+            if img is None:
+                overlay.hide()
+                img = base.grab(g)
+            sel = RegionSelector(img, QRect(*g), accept_on_release=True,
+                                 hint="Arrastra sobre el texto que quieres traducir\nEsc o clic derecho: cancelar")
+            screen_state["selector"] = sel
 
-        def cancelled():
-            screen_state["selector"] = None
+            def chosen(r):
+                screen_state["selector"] = None
+                x, y, w, h = r
+                start_session(g, area=(x - g[0], y - g[1], w, h), first=img)
 
-        sel.selected.connect(chosen)
-        sel.cancelled.connect(cancelled)
-        sel.show()
+            def cancelled():
+                screen_state["selector"] = None
+
+            sel.selected.connect(chosen)
+            sel.cancelled.connect(cancelled)
+            sel.show()
+
+        with_clean_capture(pick)
 
     def on_screen_done(g, blocks):
         if screen_state["session"] is None:
@@ -442,9 +539,25 @@ def run(cfg: dict, replay=None) -> int:
         if blocks is None:
             stop_screen()
             return
+        screen_ov.avoid = watched_zones(main_only=True)   # no pintar sobre la caja de diálogo
         screen_ov.show_blocks(QRect(*g), blocks)
 
     bridge.screen_done.connect(on_screen_done)
+
+    def do_captures(checked=None):
+        """«Mostrar traducciones en capturas» (menú, o la orden/atajo "capturas")."""
+        on = (not in_captures_option()) if checked is None else bool(checked)
+        if screen_state["session"]:
+            stop_screen()        # en vivo se leería a sí mismo; al pedirla otra vez elige el modo
+        cfg["overlay"]["visible_in_captures"] = on
+        P.set_visible_in_captures(on)
+        if act_captures.isChecked() != on:
+            act_captures.setChecked(on)
+        if replay is None:
+            C.save(cfg)
+        overlay.set_avoid(watched_zones())
+        print("Traducciones en capturas:", "visibles (el modo pantalla traduce una vez, sin seguir los cambios)"
+              if on else "ocultas")
 
     hotkeys = None
 
@@ -466,6 +579,9 @@ def run(cfg: dict, replay=None) -> int:
 
     commands = {"pantalla": do_screen, "zona": do_zone, "toggle": do_toggle, "pause": do_pause,
                 "region": do_region, "quit": do_quit, "ping": lambda: None}
+    if act_captures is not None:
+        act_captures.triggered.connect(do_captures)
+        commands["capturas"] = do_captures
 
     def run_command(name: str):
         if name in commands:

@@ -181,8 +181,10 @@ class RapidOCREngine(Engine):
           duplica letras: "Accept t Quest")
     merge_gap  separación máxima (en alturas de renglón) para unir cajas (1.0);
           más baja separa columnas y pestañas en pantallas completas
-    Det.* / Rec.* / Global.*  cualquier parámetro de rapidocr/config.yaml,
-          p. ej. Det.box_thresh=0.3, Det.model_type=medium
+    Det.* / Rec.* / Global.* / EngineConfig.*  cualquier parámetro de
+          rapidocr/config.yaml, p. ej. Det.box_thresh=0.3, Det.model_type=medium,
+          EngineConfig.onnxruntime.intra_op_num_threads=4 (hilos; por defecto,
+          uno por núcleo físico: ver limit_threads)
     """
 
     name = "rapidocr"
@@ -364,6 +366,26 @@ def parse_spec(spec: str) -> tuple[str, dict[str, str]]:
         k, _, v = kv.partition("=")
         opts[k.strip()] = v.strip()
     return name.strip(), opts
+
+
+def with_defaults(spec: str, defaults: dict) -> str:
+    """Añade opciones a una spec sin pisar las que ya trae:
+    with_defaults("rapidocr:score=0.6", {"score": 0.5, "cls": 0}) -> "rapidocr:score=0.6,cls=0"."""
+    _name, opts = parse_spec(spec)
+    extra = [f"{k}={v}" for k, v in defaults.items() if k not in opts]
+    if not extra:
+        return spec
+    return spec + ("," if ":" in spec else ":") + ",".join(extra)
+
+
+def limit_threads(spec: str, threads: int) -> str:
+    """RapidOCR con `threads` hilos de onnxruntime en vez de uno por núcleo físico
+    (su valor por defecto), que en cada lectura ocupan todo el procesador mientras
+    dura y se lo quitan al juego. Otros motores: sin cambios."""
+    if parse_spec(spec)[0] != "rapidocr" or threads <= 0:
+        return spec
+    return with_defaults(spec, {"EngineConfig.onnxruntime.intra_op_num_threads": int(threads),
+                                "EngineConfig.onnxruntime.inter_op_num_threads": 1})
 
 
 def create(spec: str) -> Engine:
