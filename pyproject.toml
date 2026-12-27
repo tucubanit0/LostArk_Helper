@@ -30,3 +30,7 @@ package = false
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+pythonpath = ["."]
+markers = [
+    "slow: pruebas lentas (OCR de pantalla completa, arranque de la aplicación); se saltan con -m \"not slow\"",
+]
