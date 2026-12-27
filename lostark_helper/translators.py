@@ -44,7 +44,7 @@ class Translator:
 
 def _http_json(url: str, data: dict | None = None, headers: dict | None = None, timeout: float = 8.0):
     body = urllib.parse.urlencode(data, doseq=True).encode() if data is not None else None
-    req = urllib.request.Request(url, data=body, headers={"User-Agent": "lostark-traductor/0.1", **(headers or {})})
+    req = urllib.request.Request(url, data=body, headers={"User-Agent": "lostark-helper/0.2", **(headers or {})})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.loads(r.read().decode("utf-8"))

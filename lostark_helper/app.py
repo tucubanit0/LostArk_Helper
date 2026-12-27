@@ -122,7 +122,14 @@ def run(cfg: dict, replay=None) -> int:
 
     app = QApplication.instance() or QApplication(sys.argv[:1])
     app.setQuitOnLastWindowClosed(False)
-    locale.setlocale(locale.LC_NUMERIC, "C")  # Qt aplica es_ES; algunas libs esperan punto decimal
+    locale.setlocale(locale.LC_NUMERIC, "C")
+    try:   # botones de los diálogos estándar de Qt en español
+        from PySide6.QtCore import QLibraryInfo, QTranslator
+        _tr = QTranslator(app)
+        if _tr.load("qtbase_es", QLibraryInfo.path(QLibraryInfo.TranslationsPath)):
+            app.installTranslator(_tr)
+    except Exception:  # noqa: BLE001
+        pass  # Qt aplica es_ES; algunas libs esperan punto decimal
 
     # Icono en cuanto arranca: el resto (OCR, traductor) tarda unos segundos.
     tray = QSystemTrayIcon(_icon())
@@ -218,12 +225,23 @@ def run(cfg: dict, replay=None) -> int:
 
     bridge = Bridge()
     bridge.call.connect(lambda f: f())
+    closing = {"on": False}
+
+    def safe(signal):
+        """Emitir desde otro hilo solo mientras la aplicación sigue viva."""
+        def emit(*args):
+            if not closing["on"]:
+                try:
+                    signal.emit(*args)
+                except RuntimeError:   # objeto Qt ya destruido
+                    pass
+        return emit
     overlay = Overlay(cfg)
     current_geom = {"g": game_geometry()}
     main_region, extra = regions_for(current_geom["g"])
     zones = {"main": main_region, "extra": extra}      # lo que vigila el modo diálogo
     overlay.set_region(main_region)
-    watcher = Watcher(cfg, capture, ocr, chain, cache, bridge.event.emit, main_region, packs, extra_regions=extra)
+    watcher = Watcher(cfg, capture, ocr, chain, cache, safe(bridge.event), main_region, packs, extra_regions=extra)
 
     def watched_zones(main_only=False):
         """Zonas que lee el modo diálogo, si las capturas ven nuestras traducciones
@@ -285,8 +303,16 @@ def run(cfg: dict, replay=None) -> int:
                 pass
         print(f"Precarga lista en {time.perf_counter() - t0:.1f} s")
 
-    threading.Thread(target=warmup, daemon=True).start()
-    threading.Thread(target=watcher.run, daemon=True).start()
+    threads: list[threading.Thread] = []
+
+    def start_thread(target):
+        t = threading.Thread(target=target, daemon=True)
+        t.start()
+        threads.append(t)
+        return t
+
+    start_thread(warmup)
+    start_thread(watcher.run)
 
     # Si el juego se mueve de monitor o cambia de resolución, las zonas lo siguen.
     def follow_game():
@@ -325,8 +351,10 @@ def run(cfg: dict, replay=None) -> int:
                                 "«Traducir pantalla» traduce una vez, sin seguir los cambios.")
         menu.setToolTipsVisible(True)
     act_folder = QAction("Abrir carpeta del programa", menu)
+    act_about = QAction("Acerca de…", menu)
     act_quit = QAction("Salir", menu)
-    for a in (act_screen, act_zone, act_toggle, act_pause, act_region, act_captures, act_folder, act_quit):
+    for a in (act_screen, act_zone, act_toggle, act_pause, act_region, act_captures, act_folder, act_about,
+              act_quit):
         if a is not None:
             menu.addAction(a)
     tray.setContextMenu(menu)
@@ -487,10 +515,10 @@ def run(cfg: dict, replay=None) -> int:
 
         x, y, w, h = watcher.region
         exclude = [(x - g[0], y - g[1], w, h)]
-        sess = ScreenSession(grab, translate, lambda blocks: bridge.screen_done.emit(g, blocks),
+        sess = ScreenSession(grab, translate, lambda blocks: safe(bridge.screen_done)(g, blocks),
                              area=area, exclude=exclude, hidden_exc=Cap.GameHidden)
         screen_state["session"] = sess
-        threading.Thread(target=sess.run, daemon=True).start()
+        start_thread(sess.run)
 
     def do_screen():
         if screen_state["session"]:
@@ -569,6 +597,11 @@ def run(cfg: dict, replay=None) -> int:
             hotkeys.stop()
         app.quit()
 
+    def do_about():
+        from .about import show_about
+        show_about()
+
+    act_about.triggered.connect(do_about)
     act_screen.triggered.connect(do_screen)
     act_zone.triggered.connect(do_zone)
     act_toggle.triggered.connect(do_toggle)
@@ -592,7 +625,7 @@ def run(cfg: dict, replay=None) -> int:
     # ------------------------------------------------- atajos globales (Windows)
     bridge.hotkey.connect(run_command)
     if P.HAS_HOTKEYS and replay is None:
-        hotkeys = P.Hotkeys({k: v for k, v in hk.items() if k in commands}, bridge.hotkey.emit).start()
+        hotkeys = P.Hotkeys({k: v for k, v in hk.items() if k in commands}, safe(bridge.hotkey)).start()
         for f in hotkeys.failed:
             print("Aviso: atajo no disponible:", f)
 
@@ -625,7 +658,19 @@ def run(cfg: dict, replay=None) -> int:
     print(msg)
 
     code = app.exec()
+    # Cierre limpio: parar y esperar a los hilos antes de que Qt destruya los objetos
+    # (si no, un hilo a mitad de un OCR emitía sobre una señal ya borrada o el
+    # proceso abortaba con "terminate called without an active exception").
+    if screen_state["session"]:
+        screen_state["session"].stop()
     watcher.stop()
+    closing["on"] = True
+    deadline = time.monotonic() + 6
+    for t in threads:
+        t.join(max(0.1, deadline - time.monotonic()))
+    alive = [t for t in threads if t.is_alive()]
+    if alive:
+        print(f"Aviso: {len(alive)} hilo(s) no terminaron a tiempo al cerrar")
     cache.close()
     capture.close()
     return code

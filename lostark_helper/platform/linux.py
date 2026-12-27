@@ -178,9 +178,13 @@ class GameWindow:  # noqa: D101 - ver docstring
 
     @staticmethod
     def _is_game(info: dict) -> bool:
+        """El título "LOST ARK (64-bit, DX11) …", o la clase de Steam del juego en una
+        ventana de tamaño de juego: la pantalla de carga ("SplashScreen") comparte
+        clase pero es pequeña, y no debe tomarse por el juego."""
         caption = str(info.get("caption", ""))
         cls = str(info.get("resourceClass", "")).lower()
-        return caption.startswith("LOST ARK") or cls == "steam_app_1599340" or cls == "lostark.exe"
+        big = float(info.get("width", 0) or 0) >= 1000 and float(info.get("height", 0) or 0) >= 600
+        return caption.startswith("LOST ARK") or (cls in ("steam_app_1599340", "lostark.exe") and big)
 
     def info(self) -> dict | None:
         now = time.monotonic()

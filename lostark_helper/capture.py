@@ -88,7 +88,8 @@ class ReplayCapture(Capture):
             raise CaptureError("replay sin imágenes")
         self._imgs = [np.asarray(Image.open(p).convert("RGB")) for p in paths]
         self._seconds = seconds
-        self._t0 = time.monotonic()
+        self._t0: float | None = None     # empieza a contar en la primera captura, no al crearse
+                                          # (la app tarda unos segundos en cargar)
         self._origin = origin
         self.index = 0
 
@@ -98,6 +99,8 @@ class ReplayCapture(Capture):
         return w, h
 
     def grab(self, region: Region) -> np.ndarray:
+        if self._t0 is None:
+            self._t0 = time.monotonic()
         self.index = min(int((time.monotonic() - self._t0) / self._seconds), len(self._imgs) - 1)
         img = self._imgs[self.index]
         x, y, w, h = region
@@ -107,6 +110,8 @@ class ReplayCapture(Capture):
 
     @property
     def finished(self) -> bool:
+        if self._t0 is None:
+            return False
         return (time.monotonic() - self._t0) / self._seconds >= len(self._imgs)
 
 

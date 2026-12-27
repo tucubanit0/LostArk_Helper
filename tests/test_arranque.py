@@ -104,10 +104,6 @@ def test_arranque_traduce_los_dialogos(run):
     assert (app / "config.ejemplo.json").exists()
 
 
-@pytest.mark.xfail(reason="al salir, app.run no espera al hilo del Watcher: si está a mitad de un OCR o una "
-                          "traducción, emite por un Bridge de Qt ya destruido ('RuntimeError: Signal source has "
-                          "been deleted') o el proceso aborta al cerrar ('terminate called without an active "
-                          "exception', código -6). Solo se ve con el equipo cargado", strict=False)
 def test_arranque_cierra_sin_errores(run):
     p, log, _app = run
     assert p.returncode == 0, log + p.stderr

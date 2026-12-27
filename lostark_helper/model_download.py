@@ -1,6 +1,6 @@
 """Descarga del traductor local (Opus-MT en→es, ~470 MB) la primera vez.
 
-La release de GitHub no lleva el modelo (GitHub limita el tamaño de los ficheros);
+La versión «sin modelo» de la release no lo lleva, para que la descarga pese menos;
 se baja una sola vez a models/opus-mt-en-es, reanudando si se corta, y cada
 fichero se comprueba con su SHA-256 antes de usarlo.
 
