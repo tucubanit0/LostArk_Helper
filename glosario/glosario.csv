@@ -134,6 +134,12 @@ Order Star Core,Núcleo de la Estrella del Orden,objeto,m,oficial,
 Shadow Skill,Habilidad de las sombras,sistema,f,oficial,
 Guardian's Afterimage,Imagen residual del guardián,contenido,f,oficial,
 Trial Sand,Arena de prueba,objeto,f,oficial,
+Roster Info,Información del elenco,interfaz,f,propuesta,"etiqueta de interfaz; confirmar con el juego"
+Card Catalog,Catálogo de cartas,interfaz,m,propuesta,"confirmar con el juego"
+Mount Inventory,Inventario de monturas,interfaz,m,propuesta,"confirmar con el juego"
+Astrogem Effect,Efecto de astrogema,interfaz,m,propuesta,"confirmar con el juego"
+Thaemine Raid,Asalto de Thaemine,contenido,m,propuesta,"como «Asalto de Kazeros»"
+Echidna Raid,Asalto de Echidna,contenido,m,propuesta,"como «Asalto de Kazeros»"
 Stronghold,Fortaleza,sistema,f,propuesta,verificar
 Mokoko Seed,Semilla de mokoko,objeto,f,comunidad,
 # --- Estadísticas ---
