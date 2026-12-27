@@ -178,9 +178,6 @@ def test_cinematica_sin_bandas_no_lee_la_franja(ocr_fast, cache, clock):
     assert reads and all(size == DIALOG[2:] for size in reads)
 
 
-@pytest.mark.xfail(reason="fallo conocido (a): Watcher no borra la traducción del subtítulo de cinemática "
-                          "al volver al juego (la franja de cinemática deja de leerse y conserva has_text)",
-                   strict=False)
 def test_cinematica_se_borra_al_volver_al_juego(ocr_fast, cache, clock, cinematic):
     replay = Cap.ReplayCapture(cinematic, seconds=2.0)
     events = []

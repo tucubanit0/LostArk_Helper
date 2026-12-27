@@ -4,10 +4,6 @@ import pytest
 
 from lostark_helper import textproc as tp
 
-PUNCT_BUG = pytest.mark.xfail(
-    reason="clean_lines descarta como 'resto de adorno' (_JUNK_TOKEN) los signos sueltos , ! ? ; : antes de "
-           "que se aplique el arreglo de 'espacio antes de puntuación': 'Really ?' -> 'Really' (se pierde la "
-           "pregunta y has_content lo rechaza)", strict=False)
 
 
 @pytest.mark.parametrize("raw, expected", [
@@ -19,8 +15,8 @@ PUNCT_BUG = pytest.mark.xfail(
     ("l... I don't know.", "I... I don't know."),
     ("Then l said no.", "Then I said no."),
     ("Hello there .", "Hello there."),                       # espacio antes de puntuación
-    pytest.param("Hello , friend !", "Hello, friend!", marks=PUNCT_BUG),
-    pytest.param("Really ?", "Really?", marks=PUNCT_BUG),
+    ("Hello , friend !", "Hello, friend!"),
+    ("Really ?", "Really?"),
     ("Wait . . . what?", "Wait... what?"),
     ("So.....", "So..."),
     ("Don’t “panic”…", "Don't \"panic\"..."),                # tipográficas -> ASCII
@@ -91,9 +87,7 @@ def test_has_content_rechaza_restos(text):
 @pytest.mark.parametrize("text", [
     "Yes.",
     "What?",
-    pytest.param("No!", marks=pytest.mark.xfail(
-        reason="has_content exige 3 letras: descarta respuestas cortas de una palabra ('No!', 'Oh.')",
-        strict=False)),
+    "No!", "Oh.",
     "Give Gift",
     "I have been waiting for you.",
     "... and confront my past.",

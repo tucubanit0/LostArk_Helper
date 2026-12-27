@@ -109,6 +109,9 @@ def _cap_run(text: str, start: int, end: int) -> int:
     return n
 
 
+_TIME = re.compile(r"\d{1,2}:\d{2}")
+
+
 def _placeholder(i: int) -> str:
     """ZZA, ZZB, …, ZZZ, ZYA…: palabras inventadas que el modelo copia sin tocarlas."""
     a, b = divmod(i, 26)
@@ -199,8 +202,9 @@ class Glossary:
         tail = text.strip()[len(self._norm(text)):]     # conservar ":" o "." finales
         return t.es + tail
 
-    def protect(self, text: str) -> tuple[str, list[tuple[str, Term, str]]]:
-        """Sustituye los términos por marcas. Devuelve (texto, [(marca, término, original)])."""
+    def protect(self, text: str, numbers: bool = True) -> tuple[str, list[tuple[str, Term, str]]]:
+        """Sustituye los términos (y, si numbers, los números largos) por marcas.
+        Devuelve (texto, [(marca, término, original)])."""
         if not self._rx:
             self._rx = re.compile(r"(?!x)x")   # sin términos: solo se protegen números
         found: list[tuple[str, Term, str]] = []
@@ -229,14 +233,24 @@ class Glossary:
             pos = m.end(1)
         text = "".join(parts) + text[pos:]
         # Números: el traductor automático los estropea ("99,999,999,999" -> "99.999.999.1999").
-        # Van con marca y vuelven tal cual los largos o con separadores de miles; los
-        # cortos ("25.5%", "11:00") los traduce bien y la frase queda más natural.
+        # Van con marca y vuelven tal cual los largos o con separadores de miles. Los
+        # cortos ("25.5%") y las horas ("11:00", "07:30 PM") los traduce bien el modelo y
+        # con marca a veces se la come ("comienza a las 1 p.m."): esos van tal cual.
         def num(m):
+            v = m.group(0)
+            if _TIME.fullmatch(v) or not ("," in v or "/" in v or len(v) >= 5):
+                return v
             ph = _placeholder(len(found))
-            found.append((ph, Term(m.group(0), m.group(0), "numero"), m.group(0)))
+            found.append((ph, Term(v, v, "numero"), v))
             return ph
-        text = re.sub(r"(?<![\w])\d[\d,.:/]*\d(?![\w])", lambda m: num(m) if ("," in m.group(0) or "/" in m.group(0) or len(m.group(0)) >= 5) else m.group(0), text)
+        if numbers:
+            text = re.sub(r"(?<![\w])\d[\d,.:/]*\d(?![\w])", num, text)
         return text, found
+
+    @staticmethod
+    def missing_marks(translation: str, found: list[tuple[str, Term, str]]) -> list[str]:
+        """Marcas que el traductor se ha comido (entonces hay que repetir sin ellas)."""
+        return [ph for ph, _t, _o in found if not re.search(rf"\b{ph}\b", translation, re.IGNORECASE)]
 
     def _inside_name(self, text: str, start: int, end: int, spans: list[tuple[int, int]]) -> bool:
         """¿Es este término de una palabra parte de un nombre más largo que no está en

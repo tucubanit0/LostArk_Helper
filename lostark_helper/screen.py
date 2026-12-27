@@ -71,7 +71,9 @@ def group_blocks(lines) -> list[Block]:
         text = textproc.clean(_NON_EN.sub("", ln.text))
         if not text:
             continue
-        for b in reversed(blocks[-8:]):
+        # Todos los bloques, no solo los últimos: entre dos renglones de una descripción
+        # puede haber muchas filas de otra columna (la lista de misiones de al lado).
+        for b in reversed(blocks):
             same_col = abs(ln.x - b.x) < 0.8 * b.line_h
             similar = 0.75 < ln.h / b.line_h < 1.33
             gap = ln.y - (b.y + b.h)
@@ -161,6 +163,9 @@ class ScreenSession:
     DIFF = 10           # diferencia de brillo medio de un cuadro para contar como cambio
     MIN_CELLS = 6       # zonas más pequeñas se ignoran (parpadeos)
     STILL = 0.08        # fracción de cuadros que aún se mueven y se tolera como "quieta"
+    MOVE = 4            # umbral (más fino que DIFF) para decir que un cuadro aún se mueve:
+                        # un ruido que ronda DIFF no puede parecer "cambiado y quieto" a la vez
+    STILL_POLLS = 2     # capturas seguidas sin moverse (aunque una vuelta tarde más que `stable`)
 
     def __init__(self, grab, translate, emit, poll=0.08, stable=0.15, area=None,
                  exclude=(), hidden_exc=()):
@@ -246,7 +251,9 @@ class ScreenSession:
         ref = self._thumb(frame)
         prev = ref
         moved_at = np.zeros(ref.shape)
+        still_n = np.zeros(ref.shape, np.int32)   # capturas seguidas sin moverse
         quiet_until = np.zeros(ref.shape)    # mundo animado sin texto: se ignora un rato
+        quiet_level = np.zeros(ref.shape, np.int32)   # cada relectura vacía duplica la espera
         ignore_until = np.zeros(ref.shape)   # etiquetas animadas (mismo texto): se ignoran un rato
         hidden: set[Block] = set()      # traducciones ocultas porque su fondo cambió
         watch = np.ones(ref.shape, bool)
@@ -294,11 +301,16 @@ class ScreenSession:
                 hidden = set()
                 ref = prev = thumb
                 moved_at = np.zeros(thumb.shape)
+                still_n = np.zeros(thumb.shape, np.int32)
                 quiet_until = np.zeros(thumb.shape)
+                quiet_level = np.zeros(thumb.shape, np.int32)
                 ignore_until = np.zeros(thumb.shape)
                 self.emit(self.blocks)
                 continue
-            moved_at[np.abs(thumb - prev) > self.DIFF] = now
+            moving = np.abs(thumb - prev) > self.MOVE
+            moved_at[moving] = now
+            still_n[moving] = 0
+            still_n[~moving] += 1
             prev = thumb
             dirty = (np.abs(thumb - ref) > self.DIFF) & watch & (ignore_until <= now)
 
@@ -312,7 +324,8 @@ class ScreenSession:
             # 2) Leer los trozos que cambiaron y ya están quietos, aunque alrededor
             #    siga moviéndose el combate. Primero los que tapan traducciones
             #    ocultas y los grandes (menús).
-            ready = dirty & (quiet_until <= now) & ((now - moved_at) >= self.stable)
+            ready = (dirty & (quiet_until <= now) & ((now - moved_at) >= self.stable)
+                     & (still_n >= self.STILL_POLLS))
             if not ready.any():
                 continue
             H, W = frame.shape[:2]
@@ -338,7 +351,11 @@ class ScreenSession:
                 old = [b for b in self.blocks if inside(b)]
                 ref[sl] = np.where(ready[sl], thumb[sl], ref[sl])
                 if not old and not new:
-                    quiet_until[sl] = np.where(ready[sl], now + 1.5, quiet_until[sl])
+                    # Sin texto: no mirar en un rato, cada vez más (1,5 s, 3 s y como mucho 6 s,
+                    # para que un menú que se abra encima no tarde mucho en traducirse).
+                    wait = 1.5 * 2.0 ** np.minimum(quiet_level[sl], 2)
+                    quiet_until[sl] = np.where(ready[sl], now + wait, quiet_until[sl])
+                    quiet_level[sl] = np.where(ready[sl], quiet_level[sl] + 1, quiet_level[sl])
                     continue
                 if self._same(old, new):
                     # Mismo texto en el mismo sitio: era animación (un botón que brilla).
@@ -349,6 +366,7 @@ class ScreenSession:
                         changed_any = True
                     continue
                 self.blocks = [b for b in self.blocks if not inside(b)] + new
+                quiet_level[sl] = 0          # aquí hay texto: sin espera la próxima vez
                 changed_any = True
             if changed_any:
                 # Traducciones ocultas cuyo fondo ya volvió a ser el de antes.

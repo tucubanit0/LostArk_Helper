@@ -126,10 +126,6 @@ def test_group_blocks_filas_de_otras_columnas_no_se_unen_a_la_descripcion():
     assert not any("Accept" in t and len(t) > 6 for t in texts)
 
 
-@pytest.mark.xfail(reason="group_blocks solo mira los 8 últimos bloques creados: con la lista de misiones "
-                          "intercalada (10 bloques, contando '240' y '10'), la descripción de una_tasks.png "
-                          "se parte en dos bloques en 'so you should be able to use it!' / 'I made some "
-                          "improvements' (dos cajas en el overlay, que además se empujan)", strict=False)
 def test_group_blocks_descripcion_entera_aunque_haya_otras_columnas():
     paras = [b for b in group_blocks(INTERLEAVED) if b.x == 1240]
     assert len(paras) == 1, [b.text[:40] for b in paras]
@@ -345,9 +341,6 @@ def rereads(fake):
     return len([a for a in fake.calls if a is not None])
 
 
-@pytest.mark.xfail(reason="ruido fino (el brillo medio de cada cuadro de 8x8 cambia cerca del umbral DIFF) "
-                          "hace que ScreenSession relea la zona sin texto en bucle (~5-8 lecturas por segundo): "
-                          "quiet_until solo silencia los cuadros que estaban 'listos' en esa vuelta", strict=False)
 def test_sesion_ruido_fino_no_relee_en_bucle(una_array):
     fake = FakeScreen(una_array)
     rng = np.random.default_rng(0)

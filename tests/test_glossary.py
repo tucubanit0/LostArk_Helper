@@ -153,8 +153,6 @@ def test_marcas_distintas_para_muchos_terminos(glossary):
     assert all(re.fullmatch(r"Z[A-Z]{2}", m) for m in marks)
 
 
-@pytest.mark.xfail(reason="fallo conocido (b): el glosario sustituye palabras sueltas dentro de nombres "
-                          "propios ('Mount Zagoras' -> 'Montura Zagoras')", strict=False)
 def test_no_traduce_palabras_dentro_de_nombres_propios(glossary):
     assert roundtrip(glossary, "Travel to Mount Zagoras.") == "Travel to Mount Zagoras."
 

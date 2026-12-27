@@ -363,11 +363,22 @@ class GlossaryWrapper(Translator):
     def translate_many(self, texts):
         out: list[str | None] = [self.glossary.exact(t) for t in texts]
         todo = [i for i, o in enumerate(out) if o is None]
-        if todo:
-            prot = [self.glossary.protect(texts[i]) for i in todo]
+        # Hasta tres intentos por frase: con términos y números protegidos; si el
+        # traductor se come alguna marca, solo con los términos; y si aún falta
+        # alguna, sin marcas (mejor una traducción sin glosario que un dato perdido).
+        for numbers, marks in ((True, True), (False, True), (False, False)):
+            if not todo:
+                break
+            prot = [self.glossary.protect(texts[i], numbers=numbers) if marks else (texts[i], [])
+                    for i in todo]
             res = self.inner.translate_many([p for p, _ in prot])
+            retry = []
             for i, (_, found), r in zip(todo, prot, res):
+                if found and self.glossary.missing_marks(r, found):
+                    retry.append(i)
+                    continue
                 out[i] = self.glossary.restore(r, found)
+            todo = retry
         return out
 
 

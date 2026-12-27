@@ -18,6 +18,8 @@ _FIXES = [
     (re.compile(r"\s{2,}"), " "),
 ]
 
+_LOOSE_PUNCT = re.compile(r"(?<=\w)\s+([,.!?;:…]+)(?=\s|$)")
+
 # Restos típicos de iconos y bordes que el OCR lee como símbolos sueltos.
 _JUNK_TOKEN = re.compile(r"^[^\w\"'(\[.>→]{1,2}$")  # ">" se conserva: "A > B > C"
 
@@ -52,6 +54,9 @@ def clean_lines(text: str) -> list[str]:
     text = unicodedata.normalize("NFKC", text).translate(_TRANS)
     lines = []
     for ln in text.splitlines():
+        # Un signo suelto tras una palabra es del texto ("Really ?"): se pega antes de
+        # quitar restos de adornos, o se perdería la pregunta.
+        ln = _LOOSE_PUNCT.sub(r"\1", ln)
         toks = [t for t in ln.split() if not _JUNK_TOKEN.match(t)]
         ln = " ".join(toks)
         if (sum(c.isalpha() for c in ln) >= 2 or ln == "I") and real_words(ln):
@@ -87,9 +92,10 @@ def hud_visible(raw: str) -> bool:
 def has_content(text: str, min_letters: int = 3) -> bool:
     """¿Parece una frase? Dos palabras o más, o una sola con puntuación de frase
     ("Yes.", "What?"). Descarta restos sueltos del HUD."""
-    if sum(c.isalpha() for c in text) < min_letters:
-        return False
     words = real_words(text)
+    if sum(c.isalpha() for c in text) < min_letters:
+        # Respuestas cortas de una palabra con puntuación de frase: "No!", "Oh."
+        return len(words) == 1 and len(words[0]) >= 2 and text.rstrip()[-1:] in ".!?…"
     if len(words) < 0.6 * len(text.split()):  # mayoría de restos: "7s Bs Bs 7s 19s"
         return False
     return len(words) >= 2 or (len(words) == 1 and text.rstrip()[-1:] in ".!?…")

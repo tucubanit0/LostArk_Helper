@@ -46,11 +46,8 @@ def test_cadena_vacia_lanza_error():
         TranslatorChain([]).translate("Hello", [])
 
 
-@pytest.mark.xfail(reason="precedencia de operadores en TranslatorChain.translate: "
-                          "'\"ningún traductor respondió: \" + \"\".join(...) or \"sin traductores\"' "
-                          "nunca llega a 'sin traductores'", strict=False)
 def test_cadena_vacia_dice_que_no_hay_traductores():
-    with pytest.raises(TranslateError, match="sin traductores"):
+    with pytest.raises(TranslateError, match="ningún traductor disponible|sin traductores"):
         TranslatorChain([]).translate("Hello", [])
 
 
@@ -149,9 +146,6 @@ def test_local_con_glosario(local_translator, glossary):
     assert "Ascuas del destino" in w.translate("Collect 3 Fate Embers.", [])
 
 
-@pytest.mark.xfail(reason="el modelo local a veces se come la marca de un número protegido "
-                          "('Starts at ZZA PM' -> 'comienza a las 1 p.m.') y GlossaryWrapper no lo detecta: "
-                          "la hora se pierde", strict=False)
 def test_local_con_glosario_no_pierde_numeros_protegidos(local_translator, glossary):
     w = GlossaryWrapper(local_translator, glossary)
     out = w.translate("Ocean Co-op: Rohendel Starts at 07:30 PM", [])
