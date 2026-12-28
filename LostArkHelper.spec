@@ -59,7 +59,11 @@ a = Analysis(
 #   cudnn64_9.dll               NVIDIA cuDNN (GPU NVIDIA); el traductor va en el procesador
 #   opencv_videoio_ffmpeg*.dll  FFmpeg para leer vídeo (~40 MB); solo se usan imágenes
 #   opengl32sw.dll              OpenGL por software (~20 MB); el overlay no usa OpenGL
-_UNUSED = ("cudnn64_", "opencv_videoio_ffmpeg", "opengl32sw")
+#   plugins de imagen de qtimageformats (icns, tga, tiff, wbmp, webp) y todo lo de SVG
+#   (qsvg, qsvgicon, Qt6Svg.dll): el programa dibuja sus imágenes en memoria. Así lo que
+#   va de Qt sale todo de qtbase, y basta con publicar su código fuente (LGPL).
+_UNUSED = ("cudnn64_", "opencv_videoio_ffmpeg", "opengl32sw", "qicns", "qtga", "qtiff", "qwbmp",
+           "qwebp", "qsvg", "qt6svg")
 a.binaries = [b for b in a.binaries if not os.path.basename(b[0]).lower().startswith(_UNUSED)]
 a.datas = [d for d in a.datas if not os.path.basename(d[0]).lower().startswith(_UNUSED)]
 

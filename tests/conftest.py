@@ -20,7 +20,7 @@ os.environ["QT_QPA_PLATFORM"] = "offscreen"      # siempre: las pruebas no abren
 TESTS_DIR = Path(__file__).resolve().parent
 ROOT = TESTS_DIR.parent
 FIXTURES = TESTS_DIR / "fixtures"
-DEFAULT_MODELS = Path("/home/javier/Vídeos/LostArk_Linux/models")
+DEFAULT_MODELS = ROOT / "models"             # el modelo no se versiona: models/opus-mt-en-es (python -m lostark_helper modelo)
 os.environ.setdefault("LOSTARK_MODELS", str(DEFAULT_MODELS))
 MODELS_DIR = Path(os.environ["LOSTARK_MODELS"])
 LOCAL_MODEL = "opus-mt-en-es"

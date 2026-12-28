@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from lostark_helper import config  # noqa: E402
 
-PRUEBA = Path("/home/javier/Vídeos/LostArk_Helper/.build/prueba.png")
+PRUEBA = Path(__file__).resolve().parent / "fixtures" / "una_tasks.png"   # ventana de misiones con el HUD
 FONT_CANDIDATES = [Path("/usr/share/fonts/TTF/DejaVuSans.ttf"),
                    Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
                    Path("C:/Windows/Fonts/arial.ttf")]

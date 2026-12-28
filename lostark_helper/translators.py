@@ -255,7 +255,7 @@ class LocalTranslator(Translator):
     """Traducción en tu PC con un modelo Opus-MT (Helsinki-NLP, CC-BY 4.0) en
     formato CTranslate2. Gratis, sin internet, sin límites: el motor por defecto.
 
-    Descarga: python -m lostark_helper modelo   (~470 MB, una sola vez)
+    Descarga: python -m lostark_helper modelo   (~240 MB, una sola vez)
     ~130 ms por frase de diálogo en CPU."""
 
     name = "local"

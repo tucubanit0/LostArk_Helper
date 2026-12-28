@@ -271,7 +271,7 @@ def run(cfg: dict, replay=None) -> int:
 
     bridge.event.connect(on_event)
 
-    # Precarga en segundo plano: el modelo de traducción (470 MB) y el OCR, para que
+    # Precarga en segundo plano: el modelo de traducción (240 MB) y el OCR, para que
     # el primer diálogo de la partida no espere 1–2 s.
     screen_state = {"session": None, "ocr": None, "selector": None}
     ocr_lock = threading.Lock()

@@ -33,7 +33,8 @@ recoge solo para que la traducción use los mismos nombres que el juego.
 | Autores | Helsinki-NLP (Universidad de Helsinki) |
 | Licencia | [Creative Commons Atribución 4.0 Internacional (CC-BY 4.0)](https://creativecommons.org/licenses/by/4.0/deed.es); texto en `licencias/CC-BY-4.0.txt` |
 | Dónde va | `models\opus-mt-en-es\` (zip con modelo) o se descarga al primer arranque (zip `sin-modelo`) |
-| Cambios | Convertido del formato de Hugging Face al de CTranslate2, en float16, por terceros: [ooeoeo/opus-mt-tc-big-en-es-ct2-float16](https://huggingface.co/ooeoeo/opus-mt-tc-big-en-es-ct2-float16), revisión fijada `685e28454c38f960d9cddc89e3a6881ec62dc765` (`ct2-transformers-converter --quantization float16`; `source.spm` y `target.spm` son los del original). El programa lo carga en int8 en memoria, sin cambiar los ficheros. No se ha reentrenado ni modificado de ninguna otra forma |
+| Cambios | **Modificado:** convertido por este proyecto del formato de Hugging Face al de CTranslate2 con cuantización int8 (`ct2-transformers-converter --model Helsinki-NLP/opus-mt-tc-big-en-es --quantization int8 --copy_files source.spm target.spm`, CTranslate2 4.9.4). `source.spm` y `target.spm` son los del original. No se ha reentrenado ni modificado de ninguna otra forma; en 76 frases del juego da las mismas traducciones que la versión float16 y ocupa la mitad (236 MB) |
+| Dónde se publica | Release [`modelo-opus-mt-en-es-1`](https://github.com/tucubanit0/LostArk_Helper/releases/tag/modelo-opus-mt-en-es-1) del repositorio. Si no está disponible, la descarga usa como respaldo una conversión float16 de terceros: [ooeoeo/opus-mt-tc-big-en-es-ct2-float16](https://huggingface.co/ooeoeo/opus-mt-tc-big-en-es-ct2-float16), revisión fijada `685e28454c38f960d9cddc89e3a6881ec62dc765` (misma obra y licencia) |
 | Garantía | Se ofrece tal cual, sin garantías de ningún tipo (sección 5 de la licencia) |
 
 La descarga comprueba el tamaño y el SHA-256 de cada fichero
@@ -68,10 +69,9 @@ La tarjeta del modelo pide citar estos trabajos:
 }
 ```
 
-Nota: la tarjeta de la conversión de ooeoeo declara Apache-2.0 «heredada» del original,
-pero el modelo de Helsinki-NLP tiene licencia CC-BY 4.0, que es la que se aplica aquí
-(cumplirla cumple también la Apache-2.0). Queda pendiente convertir el modelo nosotros
-desde el original y publicarlo en las releases del repositorio.
+Nota: la tarjeta de la conversión de respaldo (ooeoeo) declara Apache-2.0 «heredada» del
+original, pero el modelo de Helsinki-NLP tiene licencia CC-BY 4.0, que es la que se aplica
+aquí a las dos versiones (cumplirla cumple también la Apache-2.0).
 
 ## 2. Programa: componentes incluidos en el zip de Windows
 
@@ -147,7 +147,11 @@ versión 3**. El texto de la LGPLv3, seguido del de la GPLv3 a la que remite, es
 - Se permite modificar el programa para uso propio y la ingeniería inversa necesaria
   para depurar esas modificaciones (además, el código de Lost Ark Helper es público y
   con licencia MIT).
-- **Código fuente** de las versiones usadas:
+- Solo se incluyen módulos de **qtbase** (QtCore, QtGui, QtWidgets, QtNetwork y sus
+  plugins de plataforma, estilos, imágenes GIF/ICO/JPEG, red y TLS); los plugins de
+  qtimageformats y qtsvg se quitan al compilar porque el programa no los usa.
+- **Código fuente** de las versiones usadas, adjunto también a cada release del
+  repositorio (`qtbase-everywhere-src-6.12.1.tar.xz`, `pyside-setup-everywhere-src-6.12.1.tar.xz`):
   - Qt 6.12.1: https://download.qt.io/official_releases/qt/6.12/ (carpeta 6.12.1) y
     https://code.qt.io/ (repositorios de Qt, etiqueta v6.12.1).
   - PySide6/shiboken6 6.12.1: https://download.qt.io/official_releases/QtForPython/ y
@@ -161,9 +165,9 @@ Shapely incluye **GEOS 3.14.1** (Geometry Engine Open Source, https://libgeos.or
 bibliotecas dinámicas separadas (`_internal\Shapely.libs\geos-*.dll` y `geos_c-*.dll`),
 sin modificar, bajo la **GNU Lesser General Public License versión 2.1** (texto en
 `licencias/shapely-2.2.0/LICENSE_GEOS`). Puedes sustituirlas por otra
-compilación compatible. Código fuente: https://libgeos.org/usage/download/ y
-https://github.com/libgeos/geos (etiqueta 3.14.1); si dejara de estar disponible, pídelo
-en las incidencias del repositorio.
+compilación compatible. Código fuente: adjunto a cada release del repositorio
+(`geos-3.14.1.tar.bz2`), y en https://libgeos.org/usage/download/ y
+https://github.com/libgeos/geos (etiqueta 3.14.1).
 
 ## 5. Servicios opcionales en internet
 
@@ -171,7 +175,8 @@ No se incluyen ni hacen falta; cada uno tiene sus propias condiciones de uso:
 
 - **Google Translate** (respaldo si el modelo local no está): endpoint web no oficial.
 - **DeepL** y **Claude** (Anthropic): solo si el jugador pone su propia clave en `.env`.
-- **Hugging Face**: de ahí se descarga el modelo en la versión `sin-modelo` (sección 1).
+- **GitHub** (y **Hugging Face** como respaldo): de ahí se descarga el modelo en la
+  versión `sin-modelo` (sección 1).
 
 ## 6. Linux (instalación desde el código)
 

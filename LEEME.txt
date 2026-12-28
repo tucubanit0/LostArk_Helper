@@ -40,7 +40,7 @@ Si vuelves a abrir LostArkHelper.exe cuando ya está en marcha, no se abre otro:
 sale un aviso de que ya está funcionando (busca el icono "ES").
 
 Si tu zip no traía el traductor (versión "sin-modelo"), la primera vez se descarga
-solo: 470 MB, con barra de progreso. Si se corta, al volver a abrirlo continúa donde
+solo: 240 MB, con barra de progreso. Si se corta, al volver a abrirlo continúa donde
 se quedó.
 
 Las capturas de pantalla NO muestran las traducciones

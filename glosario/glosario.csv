@@ -1,28 +1,29 @@
 en,es,tipo,genero,fuente,notas
 # Columnas: en = término en inglés tal como sale en el juego; es = traducción fija (igual que en = no se traduce; vacío = pendiente)
-# genero: m / f / mp / fp (para corregir el artículo: "un elenco", "una afinidad"); fuente: oficial = notas de parche y guías de playlostark.com/es-es
+# genero: m / f / mp / fp (para corregir el artículo: "un elenco", "una afinidad"); fuente: oficial = notas de parche y guías de playlostark.com/es-es;
+# revisado = no hay término oficial (el cliente hoy solo está en inglés) y el autor da por buena la traducción; comunidad = guías en español
 # --- Elenco, oro y sistemas generales ---
 Roster,Elenco,sistema,m,oficial,"Detalles de la fusión de servidores; Guía de misiones"
 Roster Level,Nivel de elenco,sistema,m,comunidad,
 Roster-bound,ligado al elenco,sistema,,oficial,"""Objeto de combate ligado al elenco"""
 Bound to Roster,Ligado al elenco,sistema,,oficial,
-Character-bound,ligado al personaje,sistema,,propuesta,
-Roster-bound Gold,Oro ligado al elenco,moneda,m,propuesta,
-Character-bound Gold,Oro ligado al personaje,moneda,m,propuesta,
+Character-bound,ligado al personaje,sistema,,revisado,
+Roster-bound Gold,Oro ligado al elenco,moneda,m,revisado,
+Character-bound Gold,Oro ligado al personaje,moneda,m,revisado,
 Bound Gold,Oro vinculado,moneda,m,oficial,Actualización del equipo sept. 2025
 Gold,Oro,moneda,m,oficial,
 Gold Bullion,Lingote de oro,objeto,m,oficial,"«Pila de lingotes de oro»"
-Gold Owned,Oro en posesión,interfaz,m,propuesta,
+Gold Owned,Oro en posesión,interfaz,m,revisado,
 Bound,vinculado,sistema,,oficial,"tipo de oro: «oro vinculado»"
 Silver,Plata,moneda,f,oficial,
-Deposit Gold,Oro de depósito,moneda,m,propuesta,
+Deposit Gold,Oro de depósito,moneda,m,revisado,
 Royal Crystals,Cristales reales,moneda,mp,oficial,
 Pheon,Pheon,moneda,m,oficial,
 Una's Tasks,Encargos de Una,mision,mp,oficial,Guía de misiones (las noticias usan también «Tareas de Una»)
 Una's Task,Encargo de Una,mision,m,oficial,
 Una's Tasks Board,Tablón de encargos de Una,mision,m,oficial,
 Rapport,Afinidad,sistema,f,oficial,Guía de misiones
-Island Soul,Corazón de isla,objeto,m,oficial,"Guía de misiones: «Corazones de isla»; verificar"
+Island Soul,Corazón de isla,objeto,m,oficial,"Guía de misiones: «Corazones de isla»"
 Quest Journal,Diario de misiones,interfaz,m,oficial,
 Adventurer's Tome,Tomo de aventura,interfaz,m,oficial,
 Item Level,Nivel de objeto,estadistica,m,oficial,
@@ -55,7 +56,7 @@ Engraving Recipe,Receta de grabado,objeto,f,oficial,
 Ability Stone,Piedra de habilidad,objeto,f,comunidad,
 Ark Passive,Pasiva de Arca,sistema,f,oficial,Confines del abismo (marzo 2026)
 Ark Grid,Cuadrícula del Arca,sistema,f,oficial,
-Ark Grid Cores,Núcleos de la Cuadrícula del Arca,sistema,mp,propuesta,
+Ark Grid Cores,Núcleos de la Cuadrícula del Arca,sistema,mp,revisado,
 Astrogem,Astrogema,objeto,f,oficial,
 Astrogems,Astrogemas,objeto,fp,oficial,
 Gem,Gema,objeto,f,oficial,
@@ -91,9 +92,9 @@ Battle Items,Objetos de combate,objeto,mp,oficial,
 Bracelet,Pulsera,objeto,f,oficial,
 Accessory,Accesorio,objeto,m,oficial,
 Ancient Gear,Equipo ancestral,objeto,m,oficial,
-Relic grade,grado reliquia,objeto,m,propuesta,
-Legendary grade,grado legendario,objeto,m,propuesta,
-Epic grade,grado épico,objeto,m,propuesta,
+Relic grade,grado reliquia,objeto,m,revisado,
+Legendary grade,grado legendario,objeto,m,revisado,
+Epic grade,grado épico,objeto,m,revisado,
 # --- Contenido ---
 Chaos Dungeon,Mazmorra del Caos,contenido,f,oficial,
 Chaos Dungeons,Mazmorras del Caos,contenido,fp,oficial,
@@ -101,9 +102,9 @@ Guardian Raid,Asalto de guardianes,contenido,m,oficial,"2026; en 2025 se usaba �
 Guardian Raids,Asaltos de guardianes,contenido,mp,oficial,
 Kazeros Raid,Asalto de Kazeros,contenido,m,oficial,
 Shadow Raid,Asalto de las sombras,contenido,m,oficial,
-Legion Raid,Asalto de legión,contenido,m,propuesta,"oficial antiguo: «Incursión de legión»; se unifica con «Asalto»"
-Legion Raids,Asaltos de legión,contenido,mp,propuesta,
-Epic Raid,Asalto épico,contenido,m,propuesta,"oficial antiguo: «Incursión épica»"
+Legion Raid,Asalto de legión,contenido,m,revisado,"oficial antiguo: «Incursión de legión»; se unifica con «Asalto»"
+Legion Raids,Asaltos de legión,contenido,mp,revisado,
+Epic Raid,Asalto épico,contenido,m,revisado,"oficial antiguo: «Incursión épica»"
 Abyssal Dungeon,Mazmorra del abismo,contenido,f,oficial,
 Abyss Dungeon,Mazmorra del abismo,contenido,f,oficial,
 Abyss Dungeons,Mazmorras del abismo,contenido,fp,oficial,
@@ -134,13 +135,13 @@ Order Star Core,Núcleo de la Estrella del Orden,objeto,m,oficial,
 Shadow Skill,Habilidad de las sombras,sistema,f,oficial,
 Guardian's Afterimage,Imagen residual del guardián,contenido,f,oficial,
 Trial Sand,Arena de prueba,objeto,f,oficial,
-Roster Info,Información del elenco,interfaz,f,propuesta,"etiqueta de interfaz; confirmar con el juego"
-Card Catalog,Catálogo de cartas,interfaz,m,propuesta,"confirmar con el juego"
-Mount Inventory,Inventario de monturas,interfaz,m,propuesta,"confirmar con el juego"
-Astrogem Effect,Efecto de astrogema,interfaz,m,propuesta,"confirmar con el juego"
-Thaemine Raid,Asalto de Thaemine,contenido,m,propuesta,"como «Asalto de Kazeros»"
-Echidna Raid,Asalto de Echidna,contenido,m,propuesta,"como «Asalto de Kazeros»"
-Stronghold,Fortaleza,sistema,f,propuesta,verificar
+Roster Info,Información del elenco,interfaz,f,revisado,"etiqueta de interfaz"
+Card Catalog,Catálogo de cartas,interfaz,m,revisado,""
+Mount Inventory,Inventario de monturas,interfaz,m,revisado,""
+Astrogem Effect,Efecto de astrogema,interfaz,m,revisado,""
+Thaemine Raid,Asalto de Thaemine,contenido,m,revisado,"como «Asalto de Kazeros»"
+Echidna Raid,Asalto de Echidna,contenido,m,revisado,"como «Asalto de Kazeros»"
+Stronghold,Fortaleza,sistema,f,revisado,
 Mokoko Seed,Semilla de mokoko,objeto,f,comunidad,
 # --- Estadísticas ---
 Attack Power,Poder de ataque,estadistica,m,oficial,

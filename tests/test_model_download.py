@@ -72,6 +72,7 @@ def server(monkeypatch):
     monkeypatch.setattr(MD, "BASE_URL", s.url)
     monkeypatch.setattr(MD, "FILES", files)
     monkeypatch.setattr(MD, "TOTAL", sum(size for size, _ in files.values()))
+    monkeypatch.setattr(MD, "FALLBACK_URL", None)       # sin respaldo: nada de internet
     yield s
     s.close()
 
@@ -154,3 +155,25 @@ def test_cancelar(tmp_path, server):
     with pytest.raises(MD.Cancelled):
         MD.download(tmp_path, cancel=cancel)
     assert MD.missing(tmp_path) == ["config.json", "model.bin"]
+
+
+def test_si_el_origen_principal_no_esta_usa_el_respaldo(tmp_path, monkeypatch):
+    """La release del modelo propio aún no existe (404): se descarga del respaldo,
+    con sus propias huellas, y el modelo cuenta como completo."""
+    for k in ("http_proxy", "HTTP_PROXY", "https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY"):
+        monkeypatch.delenv(k, raising=False)
+    principal = Server({})                                  # todo da 404
+    respaldo = Server({"model.bin": BIG[::-1], "config.json": SMALL})
+    try:
+        monkeypatch.setattr(MD, "BASE_URL", principal.url)
+        monkeypatch.setattr(MD, "FILES", {"config.json": (len(SMALL) + 1, "0" * 64), "model.bin": (len(BIG), sha(BIG))})
+        monkeypatch.setattr(MD, "FALLBACK_URL", respaldo.url)
+        monkeypatch.setattr(MD, "FALLBACK_FILES", {"config.json": (len(SMALL), sha(SMALL)),
+                                                   "model.bin": (len(BIG), sha(BIG[::-1]))})
+        MD.download(tmp_path)
+        assert (tmp_path / "model.bin").read_bytes() == BIG[::-1]
+        assert MD.missing(tmp_path) == []
+        assert not list(tmp_path.glob("*.part"))
+    finally:
+        principal.close()
+        respaldo.close()

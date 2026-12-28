@@ -3,7 +3,7 @@
     python -m lostark_helper                       arranca el traductor (en Windows: doble clic en el .exe)
     python -m lostark_helper pantalla|zona|toggle|pause|quit   órdenes a la instancia en marcha
     python -m lostark_helper run --replay CARPETA  prueba con capturas guardadas en vez del juego
-    python -m lostark_helper modelo                descarga el traductor local si falta (~470 MB)
+    python -m lostark_helper modelo                descarga el traductor local si falta (~240 MB)
     python -m lostark_helper translate "Hello"     prueba la cadena de traductores
     python -m lostark_helper glosario prueba "texto"   cómo aplica el glosario a una frase
     python -m lostark_helper glosario candidatos   términos que se repiten y faltan en el glosario
@@ -44,7 +44,7 @@ def cmd_control(a, _cfg) -> int:
 
 def cmd_modelo(a, cfg) -> int:
     from . import config as C
-    from .model_download import TOTAL, download, missing
+    from .model_download import download, missing
 
     dest = C.MODELS_DIR / cfg["translate"]["local_model"]
     if not missing(dest):
@@ -56,7 +56,7 @@ def cmd_modelo(a, cfg) -> int:
         pct = int(done * 100 / total)
         if pct != last[0]:
             last[0] = pct
-            print(f"\r{pct:3d} %  {done / 1e6:.0f}/{TOTAL / 1e6:.0f} MB", end="", flush=True)
+            print(f"\r{pct:3d} %  {done / 1e6:.0f}/{total / 1e6:.0f} MB", end="", flush=True)
     download(dest, progress)
     print("\nListo:", dest)
     return 0
@@ -160,7 +160,7 @@ def main(argv=None) -> int:
     ru.set_defaults(func=cmd_run)
     for c in ("pantalla", "zona", "toggle", "pause", "region", "quit"):
         sub.add_parser(c, help=f"orden '{c}' a la instancia en marcha").set_defaults(func=cmd_control)
-    sub.add_parser("modelo", help="descarga el traductor local (~470 MB)").set_defaults(func=cmd_modelo)
+    sub.add_parser("modelo", help="descarga el traductor local (~240 MB)").set_defaults(func=cmd_modelo)
     tr = sub.add_parser("translate", help="prueba los traductores con un texto")
     tr.add_argument("text")
     tr.set_defaults(func=cmd_translate)

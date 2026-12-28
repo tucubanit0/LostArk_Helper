@@ -77,7 +77,7 @@ la versión de Linux se desarrolla y prueba con capturas del juego.
    [Releases](https://github.com/tucubanit0/LostArk_Helper/releases):
    - `LostArkHelper-<versión>.zip`: con el traductor dentro (unos 570 MB).
    - `LostArkHelper-<versión>-sin-modelo.zip`: más ligero (unos 160 MB); la primera
-     vez que lo abras descarga el traductor (470 MB) con una barra de progreso,
+     vez que lo abras descarga el traductor (240 MB) con una barra de progreso,
      comprueba cada fichero y, si se corta, continúa donde se quedó.
 2. Descomprímelo donde quieras y abre `LostArkHelper\LostArkHelper.exe`.
 3. Si sale Windows SmartScreen: «Más información» > «Ejecutar de todas formas». El
@@ -93,7 +93,7 @@ Las instrucciones para jugadores, en lenguaje sencillo, están en [LEEME.txt](LE
 git clone https://github.com/tucubanit0/LostArk_Helper.git
 cd LostArk_Helper
 uv sync                                     # dependencias (Python 3.12)
-uv run python -m lostark_helper modelo      # traductor local, ~470 MB, una vez
+uv run python -m lostark_helper modelo      # traductor local, ~240 MB, una vez
 uv run python -m lostark_helper             # arrancar
 ```
 
@@ -329,11 +329,11 @@ textos, `licencias` y `models\opus-mt-en-es`).
   Windows de verdad**, jugando (click-through, FPS, DirectML, exclusión de capturas).
 - Pendiente:
   - modo chat;
-  - convertir nosotros el modelo desde `Helsinki-NLP/opus-mt-tc-big-en-es` y alojarlo
-    en las releases (ahora se descarga una conversión de terceros);
-  - firmar el ejecutable (para evitar SmartScreen y falsos positivos del antivirus);
-  - confirmar los términos del glosario marcados como «propuesta» y sumar los que saque
-    `glosario candidatos`;
+  - firmar el ejecutable (para evitar SmartScreen y falsos positivos del antivirus;
+    SignPath Foundation firma gratis proyectos de código abierto previa solicitud);
+  - sumar al glosario los términos que saque `glosario candidatos` (el cliente del
+    juego hoy solo está en inglés: los términos sin traducción oficial están marcados
+    como «revisado»);
   - recibir aportaciones de traducciones (issues y pull requests al principio) y, antes
     de publicar paquetes con el guion del juego, revisar si el texto original puede
     redistribuirse.
